@@ -1,0 +1,500 @@
+import 'dart:math';
+
+import 'package:flame/game.dart';
+import 'package:flutter/gestures.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../explorer/data.dart';
+import '../explorer/scene.dart';
+import 'process_sheet.dart';
+import 'simulation_screen.dart';
+import 'specs_sheet.dart';
+
+const ink = Color(0xff122442),
+    accent = Color(0xff165be3),
+    muted = Color(0xff536682);
+const panel = Color(0xfff1f6fd);
+
+class ExplorerScreen extends StatefulWidget {
+  const ExplorerScreen({super.key});
+  @override
+  State<ExplorerScreen> createState() => _ExplorerScreenState();
+}
+
+class _ExplorerScreenState extends State<ExplorerScreen> {
+  final scene = ExplorerScene();
+  double lastScale = 1;
+  Widget _viewport() => Listener(
+    onPointerDown: (_) => scene.touches++,
+    onPointerUp: (_) => scene.touches--,
+    onPointerCancel: (_) => scene.touches--,
+    onPointerSignal: (e) {
+      if (e is PointerScrollEvent) {
+        scene.move(0, 0, exp(-e.scrollDelta.dy * .0015), true);
+      }
+    },
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTapUp: (d) => scene.tap(d.localPosition),
+      onScaleStart: (_) => lastScale = 1,
+      onScaleUpdate: (d) {
+        scene.move(
+          d.focalPointDelta.dx,
+          d.focalPointDelta.dy,
+          lastScale > 0 ? d.scale / lastScale : 1,
+          d.pointerCount > 1,
+        );
+        lastScale = d.scale;
+      },
+      child: ClipRect(child: GameWidget(game: scene)),
+    ),
+  );
+
+  Widget _header() => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 18),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            const Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  children: [
+                    Icon(Icons.memory_rounded, color: accent, size: 26),
+                    SizedBox(width: 8),
+                    Text(
+                      'CPU Explorer',
+                      style: TextStyle(
+                        color: accent,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            TextButton.icon(
+              onPressed: () => showModalBottomSheet<void>(
+                context: context,
+                showDragHandle: true,
+                isScrollControlled: true,
+                useSafeArea: true,
+                backgroundColor: Colors.white,
+                builder: (_) => const SpecsSheet(),
+              ),
+              icon: const Icon(Icons.list_alt_rounded, size: 19),
+              label: const Text('Specs'),
+            ),
+          ],
+        ),
+        const FittedBox(
+          child: Text(
+            processor,
+            style: TextStyle(
+              color: ink,
+              fontSize: 28,
+              fontWeight: FontWeight.w800,
+              letterSpacing: -.9,
+            ),
+          ),
+        ),
+        SizedBox(
+          height: 42,
+          child: Row(
+            children: [
+              if (scene.flow != null ||
+                  scene.trail.isNotEmpty ||
+                  scene.selected != null)
+                IconButton(
+                  tooltip: 'Back',
+                  onPressed: scene.back,
+                  icon: const Icon(Icons.arrow_back, size: 18),
+                ),
+              if (scene.flow != null)
+                const Expanded(
+                  child: Text(
+                    'Cache miss',
+                    style: TextStyle(
+                      color: accent,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                )
+              else
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    reverse: true,
+                    child: Row(
+                      children: [
+                        for (int i = 0; i <= scene.trail.length; i++) ...[
+                          if (i != 0)
+                            const Icon(
+                              Icons.chevron_right,
+                              size: 16,
+                              color: muted,
+                            ),
+                          InkWell(
+                            onTap: () => scene.goTo(i),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 8),
+                              child: Text(
+                                i == 0
+                                    ? 'Package'
+                                    : i == 1
+                                    ? 'Delidded'
+                                    : i == 3
+                                    ? 'Zen 5 core'
+                                    : scene.trail[i - 1].name,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  color: i == scene.trail.length
+                                      ? accent
+                                      : muted,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              IconButton(
+                tooltip: 'Reset View',
+                onPressed: scene.reset,
+                icon: const Icon(Icons.restart_alt, color: ink),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Future<void> _simulate() async {
+    if (scene.flow?.playing ?? false) scene.togglePlay();
+    scene.pauseEngine();
+    try {
+      await Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => const SimulationScreen()));
+    } finally {
+      if (mounted) scene.resumeEngine();
+    }
+  }
+
+  Widget _modes() => Container(
+    margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
+    decoration: BoxDecoration(
+      color: panel,
+      borderRadius: BorderRadius.circular(16),
+    ),
+    child: Row(
+      children: [
+        for (final flow in [false, true])
+          Expanded(
+            flex: flow ? 12 : 9,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(0, 46),
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                backgroundColor: flow == (scene.flow != null) ? ink : panel,
+                foregroundColor: flow == (scene.flow != null)
+                    ? Colors.white
+                    : muted,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+              ),
+              onPressed: () => scene.showFlow(flow),
+              icon: Icon(
+                flow ? Icons.route_outlined : Icons.view_in_ar_outlined,
+                size: 16,
+              ),
+              label: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(flow ? 'How It Works' : '3D view'),
+              ),
+            ),
+          ),
+        Expanded(
+          flex: 10,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              minimumSize: const Size(0, 46),
+            ),
+            onPressed: _simulate,
+            child: const FittedBox(
+              child: Text(
+                'Simulate',
+                style: TextStyle(fontWeight: FontWeight.bold, color: accent),
+              ),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  void _inspect() {
+    final flow = scene.flow!;
+    if (flow.playing) scene.togglePlay();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: Colors.white,
+      showDragHandle: true,
+      useSafeArea: true,
+      isScrollControlled: true,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (_) =>
+          ProcessSheet(initialStep: flow.step, onStep: scene.selectStep),
+    );
+  }
+
+  Widget _playback() {
+    final flow = scene.flow!;
+    final stage = stages[flow.step];
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    stage.$1,
+                    style: const TextStyle(
+                      fontSize: 19,
+                      fontWeight: FontWeight.bold,
+                      color: ink,
+                    ),
+                  ),
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                onPressed: _inspect,
+                child: const Text('Details'),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                '${flow.step + 1} / ${stages.length}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: accent,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Flexible(
+            child: SingleChildScrollView(
+              key: ValueKey(flow.step),
+              child: Text(
+                stage.$2,
+                style: const TextStyle(
+                  fontFamily: 'Roboto',
+                  fontSize: 14,
+                  height: 1.35,
+                  color: muted,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              children: [
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: accent),
+                  onPressed: scene.togglePlay,
+                  icon: Icon(flow.playing ? Icons.pause : Icons.play_arrow),
+                  label: Text(flow.playing ? 'Pause' : 'Play'),
+                ),
+                TextButton.icon(
+                  onPressed: scene.nextStep,
+                  icon: const Icon(Icons.skip_next),
+                  label: const Text('Step'),
+                ),
+                TextButton(
+                  onPressed: scene.changeSpeed,
+                  child: Text(
+                    '${flow.speed == .5 ? '0.5' : flow.speed.toInt()}×',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _details() {
+    final part = scene.selected;
+    final title = switch (scene.level) {
+      Level.package => 'Package',
+      Level.dies => 'Delidded',
+      Level.ccd => scene.trail.last.name,
+      Level.io => 'I/O die',
+      Level.core => 'Zen 5 core',
+    };
+    final hint = switch (scene.level) {
+      Level.package => 'Drag to orbit, pinch or scroll to zoom, or pan with two fingers. Tap the lid to look inside.',
+      Level.dies =>
+        'Choose a compute die or the I/O die to explore its layout.',
+      Level.ccd =>
+        'Six blue sites are enabled. The two gray sites are disabled.',
+      Level.io => 'Select a block to learn how the processor communicates.',
+      Level.core => 'Inspect the front end, execution units and caches.',
+    };
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  part?.name ?? title,
+                  style: const TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w800,
+                    color: ink,
+                  ),
+                ),
+              ),
+              if (part?.inside != null)
+                FilledButton(
+                  style: FilledButton.styleFrom(backgroundColor: accent),
+                  onPressed: scene.enter,
+                  child: Text(
+                    scene.level == Level.package ? 'Delid' : 'Explore',
+                  ),
+                ),
+              if (part != null)
+                IconButton(
+                  tooltip: 'Close',
+                  onPressed: scene.reset,
+                  icon: const Icon(Icons.close, size: 18),
+                ),
+            ],
+          ),
+          Text(
+            part?.description ?? hint,
+            style: const TextStyle(
+              fontFamily: 'Roboto',
+              color: muted,
+              fontSize: 14,
+              height: 1.4,
+            ),
+          ),
+          const SizedBox(height: 6),
+          SizedBox(
+            height: 42,
+            child: ScrollConfiguration(
+              behavior: ScrollConfiguration.of(context).copyWith(
+                dragDevices: const {
+                  PointerDeviceKind.touch,
+                  PointerDeviceKind.mouse,
+                  PointerDeviceKind.trackpad,
+                  PointerDeviceKind.stylus,
+                },
+              ),
+              child: ListView.separated(
+                key: ValueKey(scene.level),
+                scrollDirection: Axis.horizontal,
+                itemCount: scene.parts.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 6),
+                itemBuilder: (_, index) {
+                  final item = scene.parts[index];
+                  return ActionChip(
+                    backgroundColor: part == item
+                        ? const Color(0xffdceaff)
+                        : Colors.white,
+                    side: const BorderSide(color: Color(0xffd5e1f2)),
+                    avatar: Icon(
+                      Icons.square_rounded,
+                      size: 13,
+                      color: Color(0xff000000 | item.color),
+                    ),
+                    label: Text(
+                      item.name,
+                      style: const TextStyle(fontSize: 13, color: ink),
+                    ),
+                    onPressed: () => scene.select(item),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.white,
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: ValueListenableBuilder<int>(
+            valueListenable: scene.changed,
+            builder: (_, _, _) => Column(
+              children: [
+                const SizedBox(height: 8),
+                _header(),
+                Expanded(child: _viewport()),
+                FittedBox(
+                  child: Text(
+                    scene.flow == null
+                        ? 'simplified schematic, not to scale'
+                        : 'Simplified cache-miss path • not to scale',
+                    style: const TextStyle(fontSize: 12, color: muted),
+                  ),
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: MediaQuery.sizeOf(context).height * .30,
+                  ),
+                  child: scene.flow == null
+                      ? SingleChildScrollView(child: _details())
+                      : _playback(),
+                ),
+                _modes(),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

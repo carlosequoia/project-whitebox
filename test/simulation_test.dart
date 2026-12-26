@@ -1,0 +1,222 @@
+import 'package:flame/game.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:game1_betabuild/explorer/simulation.dart';
+import 'package:game1_betabuild/explorer/simulation_game.dart';
+import 'package:game1_betabuild/main.dart';
+import 'package:material_ui/material_ui.dart';
+
+void main() {
+  test('cache hits shorten the request path and save cycles', () {
+    int previous = 0;
+    for (final source in Source.values) {
+      final sim = CpuSimulation(source: source);
+      final route = sim.cycles
+          .expand((frame) => frame.transfers)
+          .where(
+            (m) =>
+                m.kind == Packet.request &&
+                [Unit.coreA, Unit.l1a, Unit.l2a, Unit.l3a].contains(m.from),
+          )
+          .map((m) => m.to);
+      expect(
+        route,
+        [Unit.l1a, Unit.l2a, Unit.l3a, Unit.fabric].take(source.index + 1),
+      );
+      final done = sim.cycles.indexWhere((c) => c.values[0] != null);
+      expect(done, greaterThan(previous));
+      previous = done;
+    }
+  });
+
+  test('a ready ADD can pass a stalled load but retires after it', () {
+    final sim = CpuSimulation();
+    expect(sim.cycles.any((c) => c.transfers.length > 1), isTrue);
+    final early = sim.cycles.firstWhere((c) => c.values[1] == 5);
+    expect(early.values[0], isNull);
+    expect(early.states[2], StateAtCycle.wait);
+    expect(early.retired, isEmpty);
+    expect(sim.cycles.last.values[2], 35);
+  });
+
+  test(
+    'all 16 configurations commit only the correct path and share the store',
+    () {
+      for (final source in Source.values) {
+        for (final input in [4, 7]) {
+          final taken = input == 7;
+          final expected = taken ? 4 : 6;
+          for (final prediction in [false, true]) {
+            final sim = CpuSimulation(
+              source: source,
+              input: input,
+              predictTaken: prediction,
+            );
+            final end = sim.cycles.last;
+            expect(end.retired, [
+              Op.load,
+              Op.add,
+              Op.mul,
+              Op.branch,
+              taken ? Op.taken : Op.fall,
+              Op.store,
+            ]);
+            final wrong = (taken ? Op.fall : Op.taken).index;
+            expect(
+              end.states[wrong],
+              prediction == taken ? StateAtCycle.idle : StateAtCycle.flushed,
+            );
+            expect(end.values[wrong], isNull);
+            expect(end.memory, expected);
+            expect(end.firstValue, expected);
+            expect(end.secondValue, expected);
+            final modified = sim.cycles.firstWhere(
+              (c) => c.first == LineState.modified,
+            );
+            expect(modified.second, LineState.invalid);
+            expect(modified.memory, input);
+            expect(modified.firstValue, expected);
+            expect(
+              sim.cycles.indexOf(modified),
+              greaterThan(
+                sim.cycles.indexWhere(
+                  (c) => c.transfers.any((p) => p.kind == Packet.ack),
+                ),
+              ),
+            );
+            expect(
+              sim.cycles
+                  .firstWhere((c) => c.states[2] == StateAtCycle.run)
+                  .values
+                  .take(2),
+              [input, 5],
+            );
+          }
+          final hit = CpuSimulation(
+            input: input,
+            predictTaken: taken,
+            source: source,
+          );
+          final miss = CpuSimulation(
+            input: input,
+            predictTaken: !taken,
+            source: source,
+          );
+          expect(miss.last, greaterThan(hit.last));
+        }
+      }
+    },
+  );
+
+  test('pause and rewind restore packet positions and speculative state', () {
+    final sim = CpuSimulation()
+      ..toggle()
+      ..update(6.25);
+    final before = sim.frame;
+    expect(before.values[Op.fall.index], 6);
+    sim.toggle();
+    sim.update(2);
+    expect(sim.position, 6.25);
+    sim.toggle();
+    sim.update(100);
+    expect(sim.playing, isFalse);
+    expect(sim.frame.values[Op.fall.index], isNull);
+    sim.seek(6.25);
+    expect(sim.frame, same(before));
+    expect(sim.fraction, .25);
+  });
+
+  testWidgets(
+    'simulator keeps its cycle and controls across viewport collapse',
+    (tester) async {
+      const phone = Size(360, 720);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = phone;
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(const MyApp());
+      await tester.pump();
+      await tester.tap(find.text('Simulate'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.tap(find.text('X = 7'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Next cycle'));
+      await tester.pump();
+
+      for (final size in const [
+        Size(1, 1),
+        Size(240, 600),
+        Size(640, 320),
+        phone,
+      ]) {
+        tester.view.physicalSize = size;
+        await tester.pump();
+        expect(tester.takeException(), isNull, reason: 'Viewport $size');
+      }
+
+      expect(find.text('X = 4'), findsOneWidget);
+      expect(find.textContaining('Cycle 1 /'), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.help_outline));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.text('Try a prediction'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.tap(find.byTooltip('Next cycle'));
+      await tester.pump();
+      expect(find.textContaining('Cycle 2 /'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    variant: TargetPlatformVariant(<TargetPlatform>{
+      TargetPlatform.android,
+      TargetPlatform.windows,
+    }),
+  );
+
+  testWidgets('open the simulator, change a scenario and rewind', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(360, 720));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MyApp());
+    await tester.pump();
+    await tester.tap(find.text('Simulate'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    final game = tester
+        .state<GameWidgetState<SimulationGame>>(
+          find.byType(GameWidget<SimulationGame>),
+        )
+        .currentGame;
+    await tester.tap(find.text('L1'));
+    await tester.pump();
+    expect(game.run.source, Source.l1);
+    await tester.tap(find.text('X = 7'));
+    await tester.pump();
+    expect(game.run.input, 4);
+    await tester.tap(find.text('Predict not taken'));
+    await tester.pump();
+    expect(game.run.predictTaken, isTrue);
+    await tester.tap(find.byTooltip('Next cycle'));
+    await tester.pump();
+    expect(game.run.index, 1);
+    await tester.tap(find.byTooltip('Previous cycle'));
+    await tester.pump();
+    expect(game.run.index, 0);
+    await tester.tap(find.text('Play'));
+    await tester.pump();
+    for (int i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(game.run.index, greaterThan(0));
+    await tester.tap(find.text('Pause'));
+    await tester.pump();
+    expect(game.run.playing, isFalse);
+    await tester.pageBack();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Simulate'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

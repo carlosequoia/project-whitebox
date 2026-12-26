@@ -168,6 +168,34 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  test('engraved R stays continuous on a tilted phone-sized package', () async {
+    final mesh = packageMesh();
+    final camera = OrbitCamera()..prepare(390, 470, 0);
+    final recorder = ui.PictureRecorder();
+    mesh.draw(ui.Canvas(recorder), camera);
+    final picture = recorder.endRecording();
+    addTearDown(picture.dispose);
+    final image = await picture.toImage(390, 470);
+    addTearDown(image.dispose);
+    final pixels = (await image.toByteData(
+      format: ui.ImageByteFormat.rawRgba,
+    ))!;
+    final point = Float32List(2);
+    // Sample the R stem on the lid. Allow a pixel for antialiasing.
+    for (var i = 0; i <= 16; i++) {
+      camera.project(-1.12, .47, -.51 + i * .023, point, 0);
+      final x = point[0].floor(), y = point[1].floor();
+      var darkest = 255;
+      for (var u = x - 1; u <= x + 1; u++) {
+        for (var v = y - 1; v <= y + 1; v++) {
+          final red = pixels.getUint8((v * image.width + u) * 4);
+          if (red < darkest) darkest = red;
+        }
+      }
+      expect(darkest, lessThan(140), reason: 'Missing engraving at ($x, $y)');
+    }
+  });
+
   test('only the underside contact grid picks as gold pads', () {
     final mesh = packageMesh();
     final camera = OrbitCamera();

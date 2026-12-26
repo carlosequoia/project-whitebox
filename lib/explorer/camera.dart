@@ -1,6 +1,6 @@
 import 'dart:math';
 import 'dart:typed_data';
-import 'dart:ui' show Canvas;
+import 'dart:ui' show Canvas, Offset, Path;
 
 /// World Y is up. The eye orbits the origin at a fixed radius.
 class OrbitCamera {
@@ -56,7 +56,9 @@ class OrbitCamera {
 
   /// Homography from a local X/Z plane into the same perspective as project().
   final _plane = Float64List(16);
-  void onPlane(Canvas canvas, double y) {
+
+  /// Returns the scale in screen pixels per world unit at the plane center.
+  double onPlane(Canvas canvas, double y) {
     final d = distance - y * _up;
     final px = -_sin * _forward / d, pz = -_cos * _forward / d;
     final f = _focal / d;
@@ -71,6 +73,14 @@ class OrbitCamera {
     _plane[13] = _cy - y * _forward * f;
     _plane[15] = 1;
     canvas.transform(_plane);
+    return f;
+  }
+
+  /// Apply the last plane transform to geometry before stroking it on screen.
+  void projectPlanePath(Path source, Path target) {
+    target
+      ..reset()
+      ..addPath(source, Offset.zero, matrix4: _plane);
   }
 
   /// Invert the last onPlane transform for screen-space hit tests.

@@ -38,7 +38,7 @@ class _PackageMesh extends Mesh {
     ..style = PaintingStyle.stroke
     ..strokeWidth = .08
     ..maskFilter = const MaskFilter.blur(BlurStyle.normal, .05);
-  final _etch = _engraving();
+  final _etch = _engraving(), _projectedEtch = Path();
   final _pen = Paint()
     ..style = PaintingStyle.stroke
     ..strokeCap = StrokeCap.round
@@ -223,7 +223,7 @@ class _PackageMesh extends Mesh {
       camera.project(_ring[i], _top, _ring[i + 1], _projected, i);
     }
     canvas.save();
-    camera.onPlane(canvas, _top);
+    final scale = camera.onPlane(canvas, _top);
     canvas.drawPath(_outline, _brushed);
     canvas.clipPath(_outline);
     canvas.save();
@@ -237,21 +237,31 @@ class _PackageMesh extends Mesh {
         ..color = const Color(0x42ffffff)
         ..strokeWidth = .006,
     );
-    canvas.translate(0, .014);
+    canvas.restore();
+
+    // CanvasKit can drop pieces of thin strokes under perspective. Project
+    // the lettering first so the stroke and highlight use screen pixels.
+    final width = math.min(
+      .035 * scale,
+      .10 * scale * (camera.eyeHeight - _top) / OrbitCamera.distance,
+    );
+    if (width < .3) return;
+    camera.projectPlanePath(_etch, _projectedEtch);
+    canvas.save();
+    canvas.translate(0, width * .4);
     canvas.drawPath(
-      _etch,
+      _projectedEtch,
       _pen
         ..color = const Color(0xccffffff)
-        ..strokeWidth = .036,
-    );
-    canvas.translate(0, -.014);
-    canvas.drawPath(
-      _etch,
-      _pen
-        ..color = const Color(0xff465262)
-        ..strokeWidth = .035,
+        ..strokeWidth = width,
     );
     canvas.restore();
+    canvas.drawPath(
+      _projectedEtch,
+      _pen
+        ..color = const Color(0xff465262)
+        ..strokeWidth = width,
+    );
   }
 
   // Same projected concave polygon used by the lid, without a picking mesh.

@@ -1,14 +1,13 @@
-import 'dart:math';
-
-import 'package:flame/game.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/data.dart';
 import '../explorer/scene.dart';
+import 'orbit_viewport.dart';
 import 'process_sheet.dart';
 import 'simulation_screen.dart';
 import 'specs_sheet.dart';
+import 'workload_screen.dart';
 
 const ink = Color(0xff122442),
     accent = Color(0xff165be3),
@@ -23,33 +22,6 @@ class ExplorerScreen extends StatefulWidget {
 
 class _ExplorerScreenState extends State<ExplorerScreen> {
   final scene = ExplorerScene();
-  double lastScale = 1;
-  Widget _viewport() => Listener(
-    onPointerDown: (_) => scene.touches++,
-    onPointerUp: (_) => scene.touches--,
-    onPointerCancel: (_) => scene.touches--,
-    onPointerSignal: (e) {
-      if (e is PointerScrollEvent) {
-        scene.move(0, 0, exp(-e.scrollDelta.dy * .0015), true);
-      }
-    },
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTapUp: (d) => scene.tap(d.localPosition),
-      onScaleStart: (_) => lastScale = 1,
-      onScaleUpdate: (d) {
-        scene.move(
-          d.focalPointDelta.dx,
-          d.focalPointDelta.dy,
-          lastScale > 0 ? d.scale / lastScale : 1,
-          d.pointerCount > 1,
-        );
-        lastScale = d.scale;
-      },
-      child: ClipRect(child: GameWidget(game: scene)),
-    ),
-  );
-
   Widget _header() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 18),
     child: Column(
@@ -76,6 +48,10 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   ],
                 ),
               ),
+            ),
+            TextButton(
+              onPressed: () => _open(const WorkloadScreen()),
+              child: const Text('Workloads'),
             ),
             TextButton.icon(
               onPressed: () => showModalBottomSheet<void>(
@@ -187,13 +163,12 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     ),
   );
 
-  Future<void> _simulate() async {
+  Future<void> _open(Widget screen) async {
     if (scene.flow?.playing ?? false) scene.togglePlay();
     scene.pauseEngine();
     try {
-      await Navigator.of(
-        context,
-      ).push<void>(MaterialPageRoute(builder: (_) => const SimulationScreen()));
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: (_) => screen));
     } finally {
       if (mounted) scene.resumeEngine();
     }
@@ -240,7 +215,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 4),
               minimumSize: const Size(0, 46),
             ),
-            onPressed: _simulate,
+            onPressed: () => _open(const SimulationScreen()),
             child: const FittedBox(
               child: Text(
                 'Simulate',
@@ -486,7 +461,14 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
               children: [
                 const SizedBox(height: 8),
                 _header(),
-                Expanded(child: _viewport()),
+                Expanded(
+                  child: OrbitViewport(
+                    game: scene,
+                    onMove: scene.move,
+                    onTap: scene.tap,
+                    onTouch: (delta) => scene.touches += delta,
+                  ),
+                ),
                 FittedBox(
                   child: Text(
                     scene.flow == null

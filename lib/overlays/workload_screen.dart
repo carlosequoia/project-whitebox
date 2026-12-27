@@ -1,0 +1,397 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../explorer/workload.dart';
+import '../explorer/workload_game.dart';
+import 'orbit_viewport.dart';
+import 'workload_sheets.dart';
+
+const _ink = Color(0xff122442),
+    _blue = Color(0xff165be3),
+    _muted = Color(0xff536682),
+    _panel = Color(0xfff1f6fd);
+
+class WorkloadScreen extends StatefulWidget {
+  const WorkloadScreen({super.key});
+  @override
+  State<WorkloadScreen> createState() => _WorkloadScreenState();
+}
+
+class _WorkloadScreenState extends State<WorkloadScreen> {
+  final game = WorkloadGame();
+  WorkloadRun baseline = WorkloadRun.preset(CpuPreset.rendering);
+  List<Instruction> program = sampleProgram;
+
+  Future<T?> _sheet<T>(Widget sheet) async {
+    if (game.clock.playing) game.toggle();
+    // Let the modal leave the semantics tree before replacing controls
+    // (a single-operation run can disable the timeline entirely).
+    Future<dynamic>? dismissed;
+    final result = await showModalBottomSheet<T>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      constraints: const BoxConstraints(maxWidth: 560),
+      builder: (context) {
+        dismissed = ModalRoute.of(context)?.completed;
+        return sheet;
+      },
+    );
+    await dismissed;
+    return result;
+  }
+
+  Future<void> _sandbox() async {
+    final result = await _sheet<List<Instruction>>(InstructionEditor(program));
+    if (result == null || !mounted) return;
+    program = result;
+    game.setRun(WorkloadRun.sandbox(program));
+  }
+
+  Future<void> _compare() async {
+    final result = await _sheet<WorkloadRun>(
+      WorkloadComparison(baseline: baseline, current: game.clock.run),
+    );
+    if (result != null && mounted) baseline = result;
+  }
+
+  Widget _picker(WorkloadRun run) => Row(
+    children: [
+      Expanded(
+        child: PopupMenuButton<CpuPreset>(
+          tooltip: 'Choose workload',
+          initialValue: run.preset,
+          onSelected: (preset) => game.setRun(WorkloadRun.preset(preset)),
+          itemBuilder: (_) => [
+            for (final preset in CpuPreset.values)
+              PopupMenuItem(value: preset, child: Text(preset.title)),
+          ],
+          child: Container(
+            height: 42,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: _panel,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      run.title,
+                      style: const TextStyle(
+                        color: _ink,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const Icon(Icons.expand_more, color: _blue, size: 20),
+              ],
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(width: 8),
+      TextButton.icon(
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          foregroundColor: game.heat ? Colors.white : _blue,
+          backgroundColor: game.heat ? _ink : _panel,
+        ),
+        onPressed: game.toggleHeat,
+        icon: const Icon(Icons.grid_view_rounded, size: 16),
+        label: const Text('Cache map'),
+      ),
+    ],
+  );
+
+  Widget _key(Color color, String title) => Row(
+    children: [
+      Icon(Icons.square_rounded, color: color, size: 14),
+      const SizedBox(width: 4),
+      Text(title, style: const TextStyle(color: _ink, fontSize: 13)),
+    ],
+  );
+
+  Widget _legend(WorkloadFrame frame) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Row(
+      spacing: 12,
+      children: game.heat
+          ? [
+              const Text(
+                'L1 | L2',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const Text('0'),
+              Row(
+                children: [
+                  for (final color in WorkloadGame.ramp)
+                    Container(width: 20, height: 12, color: color),
+                ],
+              ),
+              const Text('4+ touches'),
+            ]
+          : [
+              _key(WorkloadGame.active, '${frame.active} active'),
+              _key(WorkloadGame.waiting, '${frame.waiting} waiting'),
+              _key(WorkloadGame.idle, '${frame.idle} idle'),
+              const Text('× off', style: TextStyle(color: _muted)),
+            ],
+    ),
+  );
+
+  String _readout(WorkloadClock clock) {
+    final site = game.selected;
+    final frame = clock.frame;
+    if (site != null) {
+      final id = site.core;
+      if (id == null) {
+        return '${site.name} is disabled. Its position is illustrative.';
+      }
+      final core = frame.cores[id];
+      final state = switch (core.activity) {
+        Activity.idle => 'idle',
+        Activity.memory => 'waiting for memory',
+        Activity.dependency => 'waiting for an input',
+        Activity.active => core.issued?.op.label ?? 'finishing work',
+      };
+      final issued = core.issued;
+      final result = clock.run.code != null && issued != null
+          ? ' gives ${issued.result} after tick ${issued.end}'
+          : '';
+      return '${site.name} · Core ${id + 1}\n$state$result\nLast 4 ticks · L1 ${core.l1} · L2 ${core.l2} · L3 ${core.l3}';
+    }
+    if (game.heat) {
+      return 'Last 4 ticks · Left half L1, right half L2.\nL3 touches · CCD 1 = ${frame.l3[0]}   CCD 2 = ${frame.l3[1]}\nTap a site to inspect its cache activity.';
+    }
+    return frame.explanation;
+  }
+
+  Widget _panelView(WorkloadClock clock) {
+    final frame = clock.frame;
+    return Container(
+      decoration: BoxDecoration(
+        color: _panel,
+        borderRadius: BorderRadius.circular(18),
+      ),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Tick ${clock.index + 1} / ${clock.last + 1}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: _blue,
+                    ),
+                  ),
+                ),
+              ),
+              Flexible(
+                child: FittedBox(
+                  child: Text(
+                    'Fabric ↓${frame.reads} ↑${frame.returns}  I/O ${frame.io}',
+                    style: const TextStyle(fontSize: 13, color: _ink),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            height: 60,
+            child: SingleChildScrollView(
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  _readout(clock),
+                  style: const TextStyle(
+                    fontFamily: 'Roboto',
+                    fontSize: 14,
+                    height: 1.32,
+                    color: _ink,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SizedBox(
+            height: 28,
+            child: Slider(
+              value: clock.index.toDouble(),
+              max: clock.last == 0 ? 1 : clock.last.toDouble(),
+              divisions: clock.last == 0 ? 1 : clock.last,
+              semanticFormatterCallback: (v) => 'Tick ${v.round() + 1}',
+              onChanged: clock.last == 0 ? null : (v) => game.seek(v.round()),
+              activeColor: _blue,
+            ),
+          ),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              children: [
+                IconButton(
+                  tooltip: 'First tick',
+                  onPressed: () => game.seek(0),
+                  icon: const Icon(Icons.first_page),
+                ),
+                IconButton(
+                  tooltip: 'Previous tick',
+                  onPressed: clock.index == 0
+                      ? null
+                      : () => game.seek(clock.index - 1),
+                  icon: const Icon(Icons.skip_previous),
+                ),
+                FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: _blue),
+                  onPressed: game.toggle,
+                  icon: Icon(
+                    clock.playing
+                        ? Icons.pause
+                        : clock.ended
+                        ? Icons.replay
+                        : Icons.play_arrow,
+                  ),
+                  label: Text(
+                    clock.playing
+                        ? 'Pause'
+                        : clock.ended
+                        ? 'Replay'
+                        : 'Play',
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next tick',
+                  onPressed: clock.index == clock.last
+                      ? null
+                      : () => game.seek(clock.index + 1),
+                  icon: const Icon(Icons.skip_next),
+                ),
+                TextButton(
+                  onPressed: game.changeSpeed,
+                  child: Text(
+                    '${clock.speed == .5 ? '0.5' : clock.speed.toInt()}×',
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: Colors.white,
+    appBar: AppBar(
+      backgroundColor: Colors.white,
+      foregroundColor: _ink,
+      title: const FittedBox(
+        child: Text(
+          'Workloads',
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+      ),
+      actions: [
+        IconButton(
+          tooltip: 'Reset View',
+          onPressed: game.resetView,
+          icon: const Icon(Icons.restart_alt),
+        ),
+        IconButton(
+          tooltip: 'Read the activity map',
+          onPressed: () => _sheet<void>(const WorkloadGuide()),
+          icon: const Icon(Icons.help_outline),
+        ),
+      ],
+    ),
+    body: SafeArea(
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: LayoutBuilder(
+              builder: (context, bounds) => SingleChildScrollView(
+                child: SizedBox(
+                  // Keep core numbers legible when the window is very short.
+                  height: bounds.maxHeight.clamp(590.0, double.infinity),
+                  child: ValueListenableBuilder<int>(
+                    valueListenable: game.revision,
+                    child: OrbitViewport(
+                      game: game,
+                      onMove: game.move,
+                      onTap: game.tap,
+                    ),
+                    builder: (_, _, viewport) {
+                      final clock = game.clock;
+                      return Column(
+                        children: [
+                          _picker(clock.run),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              clock.run.preset?.description ??
+                                  'Sandbox · Core 1 runs your sequence.',
+                              style: const TextStyle(
+                                fontFamily: 'Roboto',
+                                fontSize: 14,
+                                color: _muted,
+                              ),
+                            ),
+                          ),
+                          Expanded(child: viewport!),
+                          const FittedBox(
+                            child: Text(
+                              'Model only · simplified schematic, not to scale',
+                              style: TextStyle(fontSize: 11, color: _muted),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: _legend(clock.frame),
+                          ),
+                          _panelView(clock),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              children: [
+                                TextButton.icon(
+                                  onPressed: _compare,
+                                  icon: const Icon(Icons.compare_arrows),
+                                  label: const Text('Compare'),
+                                ),
+                                const SizedBox(width: 16),
+                                TextButton.icon(
+                                  onPressed: _sandbox,
+                                  icon: const Icon(Icons.code),
+                                  label: const Text('Sandbox'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}

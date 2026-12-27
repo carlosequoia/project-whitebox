@@ -1,0 +1,270 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../explorer/data.dart';
+import '../explorer/workload.dart';
+
+const _heading = TextStyle(
+  fontWeight: FontWeight.bold,
+  fontSize: 20,
+  color: Color(0xff122442),
+);
+const _body = TextStyle(
+  fontFamily: 'Roboto',
+  fontSize: 15,
+  height: 1.4,
+  color: Color(0xff405778),
+);
+
+class _Sheet extends StatelessWidget {
+  const _Sheet(this.children);
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => SafeArea(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 12,
+        children: children,
+      ),
+    ),
+  );
+}
+
+class WorkloadGuide extends StatelessWidget {
+  const WorkloadGuide({super.key});
+  @override
+  Widget build(BuildContext context) => const _Sheet([
+    Text('Reading the map', style: _heading),
+    Text(
+      '$processor · Illustrative model only. Ticks show an ordering of events. They do not measure time, performance or temperatures.',
+      style: _body,
+    ),
+    Text(
+      'Drag to orbit, pinch or scroll to zoom and tap a site to inspect it. Tap again to restore the overview. Crosses mark disabled sites.',
+      style: _body,
+    ),
+    Text(
+      'Blue cores issue or finish work. Amber cores wait for an input or a memory response. Slate cores have no job this tick. Each modeled core looks at four instructions at a time and starts at most one per tick. Independent work may pass a blocked operation.',
+      style: _body,
+    ),
+    Text(
+      'The down arrow counts requests to the I/O die in amber. The up arrow counts returning data in mint. I/O counts requests being serviced. A memory load probes L1, L2 and L3, crosses the link and fills the caches on return.',
+      style: _body,
+    ),
+    Text('Cache map', style: _heading),
+    Text(
+      'The two halves of each site count touches to L1 and L2 over the last four ticks. The six L3 bars on each die count touches by core in number order. A lookup or fill counts once. Gold means four or more touches.',
+      style: _body,
+    ),
+    Text(
+      'Load sources and job placement are scripted. The model omits contention, thread sharing and real scheduler policies.',
+      style: _body,
+    ),
+  ]);
+}
+
+class WorkloadComparison extends StatefulWidget {
+  const WorkloadComparison({
+    super.key,
+    required this.baseline,
+    required this.current,
+  });
+  final WorkloadRun baseline, current;
+  @override
+  State<WorkloadComparison> createState() => _ComparisonState();
+}
+
+class _ComparisonState extends State<WorkloadComparison> {
+  late WorkloadRun a = widget.baseline;
+
+  Widget _row(String label, Object left, Object right, {bool heading = false}) {
+    Widget cell(Object value) => Expanded(
+      flex: 3,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        child: Text(
+          '$value',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: value is String ? 12 : 15,
+            fontWeight: FontWeight.bold,
+            color: heading ? const Color(0xff165be3) : const Color(0xff122442),
+          ),
+        ),
+      ),
+    );
+    return Row(
+      children: [
+        Expanded(flex: 4, child: Text(label, style: _body)),
+        cell(left),
+        cell(right),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = widget.current;
+    return _Sheet([
+      const Text('Compare runs', style: _heading),
+      const Text('$processor · Full runs', style: _body),
+      const Text('Choose a baseline or keep the pinned run.', style: _body),
+      Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final preset in CpuPreset.values)
+            ChoiceChip(
+              label: Text(preset.title),
+              selected: a.preset == preset,
+              onSelected: (_) => setState(() => a = WorkloadRun.preset(preset)),
+            ),
+        ],
+      ),
+      _row('Model totals', 'Baseline', 'Current', heading: true),
+      _row('Workload', a.title, b.title),
+      _row('Elapsed ticks', a.frames.length, b.frames.length),
+      _row('Operations', a.operations, b.operations),
+      _row('Active', a.active, b.active),
+      _row('Memory wait', a.memory, b.memory),
+      _row('Input wait', a.dependency, b.dependency),
+      _row('RAM reads', a.reads, b.reads),
+      _row('Ready but queued', a.queued, b.queued),
+      if (a.code != null)
+        Text(
+          'Baseline · ${a.code!.map((op) => op.label).join(', ')}',
+          style: _body,
+        ),
+      if (b.code != null)
+        Text(
+          'Current · ${b.code!.map((op) => op.label).join(', ')}',
+          style: _body,
+        ),
+      const Text(
+        'Active and waiting totals count core-ticks across all twelve cores. A ready operation counts once per tick it waits for an issue slot. Jobs differ in size, so elapsed ticks alone cannot rank performance.',
+        style: _body,
+      ),
+      FilledButton(
+        onPressed: () => Navigator.pop(context, b),
+        child: const Text('Pin current as baseline'),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop(context, a),
+        child: const Text('Keep selected baseline'),
+      ),
+    ]);
+  }
+}
+
+class InstructionEditor extends StatefulWidget {
+  const InstructionEditor(this.initial, {super.key});
+  final List<Instruction> initial;
+  @override
+  State<InstructionEditor> createState() => _EditorState();
+}
+
+class _EditorState extends State<InstructionEditor> {
+  late final code = [...widget.initial];
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = code.isEmpty ? null : WorkloadRun.sandbox(code);
+    return _Sheet([
+      const Text('Instruction sandbox', style: _heading),
+      const Text(
+        'Build up to eight operations on Core 1. LD reads 7 from the chosen source. ADD +1 and MUL ×2 use the previous result, starting from 1. ADD 2+3 is independent.',
+        style: _body,
+      ),
+      Wrap(
+        spacing: 6,
+        runSpacing: 4,
+        children: [
+          for (final op in Instruction.values)
+            ActionChip(
+              label: Text(op.label),
+              onPressed: code.length == 8
+                  ? null
+                  : () => setState(() => code.add(op)),
+            ),
+        ],
+      ),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              '${code.length}/8 · ${preview?.frames.length ?? 0} ticks',
+            ),
+          ),
+          TextButton(
+            onPressed: () => setState(() {
+              code
+                ..clear()
+                ..addAll(sampleProgram);
+            }),
+            child: const Text('Sample'),
+          ),
+          TextButton(
+            onPressed: () => setState(code.clear),
+            child: const Text('Clear'),
+          ),
+        ],
+      ),
+      if (preview != null) ...[
+        _line(null, null),
+        for (int i = 0; i < code.length; i++) _line(i, preview.sandboxOps[i]),
+      ],
+      FilledButton.icon(
+        onPressed: code.isEmpty
+            ? null
+            : () =>
+                  Navigator.pop(context, List<Instruction>.unmodifiable(code)),
+        icon: const Icon(Icons.memory),
+        label: const Text('Load sequence'),
+      ),
+      const Text(
+        'The table shows the first and last tick of each operation. Try putting independent work after a blocked multiply, then step through the run.',
+        style: _body,
+      ),
+    ]);
+  }
+
+  Widget _line(int? i, ScheduledOp? s) {
+    final style = TextStyle(
+      fontSize: 13,
+      fontWeight: s == null ? FontWeight.bold : FontWeight.normal,
+    );
+    return Row(
+      children: [
+        Expanded(
+          flex: 4,
+          child: Text(
+            s == null ? 'Operation' : '${i! + 1} ${s.op.label}',
+            style: style,
+          ),
+        ),
+        Expanded(
+          flex: 2,
+          child: Text(
+            s == null ? 'Ticks' : '${s.start + 1}–${s.end}',
+            style: style,
+          ),
+        ),
+        Expanded(
+          flex: 2,
+          child: Text(s == null ? 'Result' : '${s.result}', style: style),
+        ),
+        SizedBox(
+          width: 44,
+          child: i == null
+              ? null
+              : IconButton(
+                  tooltip: 'Remove operation ${i + 1}',
+                  onPressed: () => setState(() => code.removeAt(i)),
+                  icon: const Icon(Icons.remove_circle_outline, size: 20),
+                ),
+        ),
+      ],
+    );
+  }
+}

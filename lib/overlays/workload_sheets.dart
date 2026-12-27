@@ -52,6 +52,11 @@ class WorkloadGuide extends StatelessWidget {
       'The down arrow counts requests to the I/O die in amber. The up arrow counts returning data in mint. I/O counts requests being serviced. A memory load probes L1, L2 and L3, crosses the link and fills the caches on return.',
       style: _body,
     ),
+    Text('Simulated heat', style: _heading),
+    Text(
+      'Heat colors follow recent core activity, L3 touches, transfers and memory service. The colors fade as activity slows. These are illustrative weights with no temperature units. Tap Heat again to restore activity colors.',
+      style: _body,
+    ),
     Text('Cache map', style: _heading),
     Text(
       'The two halves of each site count touches to L1 and L2 over the last four ticks. The six L3 bars on each die count touches by core in number order. A lookup or fill counts once. Gold means four or more touches.',

@@ -96,17 +96,20 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
           ),
         ),
       ),
-      const SizedBox(width: 8),
-      TextButton.icon(
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          foregroundColor: game.heat ? Colors.white : _blue,
-          backgroundColor: game.heat ? _ink : _panel,
+      for (final mode in [WorkloadView.cache, WorkloadView.thermal])
+        Padding(
+          padding: const EdgeInsets.only(left: 5),
+          child: TextButton(
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, 42),
+              padding: const EdgeInsets.symmetric(horizontal: 9),
+              foregroundColor: game.view == mode ? Colors.white : _blue,
+              backgroundColor: game.view == mode ? _ink : _panel,
+            ),
+            onPressed: () => game.toggleView(mode),
+            child: Text(mode == WorkloadView.cache ? 'Cache map' : 'Heat'),
+          ),
         ),
-        onPressed: game.toggleHeat,
-        icon: const Icon(Icons.grid_view_rounded, size: 16),
-        label: const Text('Cache map'),
-      ),
     ],
   );
 
@@ -122,7 +125,22 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
     fit: BoxFit.scaleDown,
     child: Row(
       spacing: 12,
-      children: game.heat
+      children: game.thermal
+          ? [
+              const Text(
+                "Simulated heat",
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const Text("Cool"),
+              Row(
+                children: [
+                  for (final color in WorkloadGame.heatRamp)
+                    Container(width: 16, height: 12, color: color),
+                ],
+              ),
+              const Text("Hot"),
+            ]
+          : game.view == WorkloadView.cache
           ? [
               const Text(
                 'L1 | L2',
@@ -161,13 +179,20 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
         Activity.dependency => 'waiting for an input',
         Activity.active => core.issued?.op.label ?? 'finishing work',
       };
+      if (game.thermal) {
+        final band = game.heatTrace.band(clock.index, id);
+        return '${site.name} · Core ${id + 1}\n$state · $band in the model\nRelative heat only. No sensor data.';
+      }
       final issued = core.issued;
       final result = clock.run.code != null && issued != null
           ? ' gives ${issued.result} after tick ${issued.end}'
           : '';
       return '${site.name} · Core ${id + 1}\n$state$result\nLast 4 ticks · L1 ${core.l1} · L2 ${core.l2} · L3 ${core.l3}';
     }
-    if (game.heat) {
+    if (game.thermal) {
+      return 'Activity warms each region. Idle cores cool gradually. Colors show relative heat in this model. No sensor data is used.';
+    }
+    if (game.view == WorkloadView.cache) {
       return 'Last 4 ticks · Left half L1, right half L2.\nL3 touches · CCD 1 = ${frame.l3[0]}   CCD 2 = ${frame.l3[1]}\nTap a site to inspect its cache activity.';
     }
     return frame.explanation;

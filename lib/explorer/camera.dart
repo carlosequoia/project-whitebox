@@ -19,6 +19,14 @@ class OrbitCamera {
     _focal = min(width, height) * 1.98 * zoom;
   }
 
+  /// Slide the whole projected model from a parent feature into the view.
+  /// Applying this here also transforms the picking geometry and plane.
+  void frameFrom(double x, double y, double progress) {
+    _cx = x + (_cx - x) * progress;
+    _cy = y + (_cy - y) * progress;
+    _focal *= progress;
+  }
+
   double depth(double x, double y, double z) =>
       distance - (z * _cos + x * _sin) * _forward - y * _up;
 

@@ -7,6 +7,7 @@ import 'camera.dart';
 import 'data.dart';
 
 part 'package_mesh.dart';
+part 'silicon_mesh.dart';
 
 class _Solid {
   _Solid(this.id, this.x, this.y, this.z, this.layer, this.start, this.end);
@@ -20,6 +21,8 @@ class _Solid {
 /// occupy separate planes so a large face never sorts through its details.
 class Mesh {
   double elevation = 0;
+  set spread(double value) {}
+  double get surface => elevation + .2;
   final _parts = <_Solid>[];
   final _points = <double>[];
   final _tints = <int>[];
@@ -191,16 +194,21 @@ class Mesh {
   }
 
   String? pick(double x, double y) {
+    final face = _pickFace(x, y);
+    return face < 0 ? null : _owners[face ~/ 4];
+  }
+
+  int _pickFace(double x, double y) {
     for (int k = _used - 1; k >= 0; k--) {
       final i = indices[k];
       if (_cross(i, i + 1, x, y) >= 0 &&
           _cross(i + 1, i + 2, x, y) >= 0 &&
           _cross(i + 2, i + 3, x, y) >= 0 &&
           _cross(i + 3, i, x, y) >= 0) {
-        return _owners[i ~/ 4];
+        return i;
       }
     }
-    return null;
+    return -1;
   }
 
   // Each block grows about its own center, keeping its picking faces in sync.
@@ -287,91 +295,5 @@ class Mesh {
 
 PackageMesh packageMesh() => PackageMesh();
 
-Mesh modelFor(Level level, {bool includeBoard = true}) {
-  if (level == Level.package) return packageMesh();
-  final m = Mesh();
-  if (includeBoard) {
-    m.box(
-      '',
-      0,
-      -.14,
-      0,
-      4.5,
-      .25,
-      4.5,
-      level == Level.dies ? 0x218e7e : 0x23395a,
-      0,
-    );
-  }
-  for (final p in partsFor(level)) {
-    final pitch = p.width / p.repeat;
-    for (int i = 0; i < p.repeat; i++) {
-      final x = p.x - p.width / 2 + pitch * (i + .5);
-      final w = pitch - (p.repeat == 1 ? 0 : .045);
-      m.box(p.name, x, .095, p.z, w, .18, p.depth, p.color, 1);
-      // Separate die passivation and metal routing planes.
-      m.box(p.name, x, .189, p.z, w * .91, 0, p.depth * .90, 0x243754, 2);
-      final columns = w > .75 ? 4 : 1;
-      for (int j = 0; j < columns; j++) {
-        final cx = x + w * .88 * ((j + .5) / columns - .5);
-        m.box(
-          p.name,
-          cx,
-          .193,
-          p.z,
-          w * .81 / columns,
-          0,
-          p.depth * .84,
-          p.color,
-          3,
-        );
-        if (p.color != gray) {
-          // Fine bus bars and bond pads, in the gaps between routing bands.
-          if (w > .7 && p.depth > .6) {
-            for (final side in [-1, 1]) {
-              m.box(
-                p.name,
-                cx,
-                .196,
-                p.z + side * p.depth * .33,
-                w * .63 / columns,
-                0,
-                .025,
-                0xa3bfda,
-                4,
-              );
-              for (int pad = 0; pad < 3; pad++) {
-                m.box(
-                  p.name,
-                  cx + (pad - 1) * w * .21 / columns,
-                  .196,
-                  p.z + side * p.depth * .26,
-                  .032,
-                  0,
-                  .035,
-                  0xffda91,
-                  4,
-                );
-              }
-            }
-          }
-          for (int k = 0; k < 3; k++) {
-            m.box(
-              p.name,
-              cx,
-              .196,
-              p.z + p.depth * (.19 + k * .075),
-              w * .60 / columns,
-              0,
-              .012,
-              0xe3edfe,
-              4,
-            );
-          }
-        }
-      }
-    }
-  }
-  m.seal();
-  return m;
-}
+Mesh modelFor(Level level, {bool includeBoard = true}) =>
+    level == Level.package ? packageMesh() : SiliconMesh(level, includeBoard);

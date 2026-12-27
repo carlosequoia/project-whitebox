@@ -22,6 +22,72 @@ class ExplorerScreen extends StatefulWidget {
 
 class _ExplorerScreenState extends State<ExplorerScreen> {
   final scene = ExplorerScene();
+  String _crumb(int i) => switch (i) {
+    0 => 'Package',
+    1 => 'Delidded',
+    3 => 'Zen 5 core',
+    _ => scene.trail[i - 1].name,
+  };
+
+  Widget _breadcrumbs() => LayoutBuilder(
+    builder: (context, bounds) {
+      final last = scene.trail.length;
+      final font = MediaQuery.textScalerOf(context).scale(14);
+      var start = last;
+      var width = font * .65 * _crumb(last).length;
+      while (start > 0) {
+        final more = font * .65 * _crumb(start - 1).length + 16;
+        if (width + more + (start > 1 ? 38 : 0) > bounds.maxWidth) break;
+        start--;
+        width += more;
+      }
+      return Row(
+        children: [
+          if (start > 0)
+            PopupMenuButton<int>(
+              tooltip: 'Earlier levels',
+              onSelected: scene.goTo,
+              itemBuilder: (_) => [
+                for (int i = 0; i < start; i++)
+                  PopupMenuItem(value: i, child: Text(_crumb(i))),
+              ],
+              child: const SizedBox(
+                width: 36,
+                height: 40,
+                child: Icon(Icons.more_horiz, size: 19, color: muted),
+              ),
+            ),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                children: [
+                  for (int i = start; i <= last; i++) ...[
+                    if (i > start)
+                      const Icon(Icons.chevron_right, size: 16, color: muted),
+                    InkWell(
+                      onTap: () => scene.goTo(i),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(
+                          _crumb(i),
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: i == last ? accent : muted,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      );
+    },
+  );
+
   Widget _header() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 18),
     child: Column(
@@ -101,46 +167,8 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   ),
                 )
               else
-                Expanded(
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    reverse: true,
-                    child: Row(
-                      children: [
-                        for (int i = 0; i <= scene.trail.length; i++) ...[
-                          if (i != 0)
-                            const Icon(
-                              Icons.chevron_right,
-                              size: 16,
-                              color: muted,
-                            ),
-                          InkWell(
-                            onTap: () => scene.goTo(i),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(vertical: 8),
-                              child: Text(
-                                i == 0
-                                    ? 'Package'
-                                    : i == 1
-                                    ? 'Delidded'
-                                    : i == 3
-                                    ? 'Zen 5 core'
-                                    : scene.trail[i - 1].name,
-                                style: TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                  color: i == scene.trail.length
-                                      ? accent
-                                      : muted,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ),
-              if (scene.flow == null && scene.level == Level.package)
+                Expanded(child: _breadcrumbs()),
+              if (scene.flow == null)
                 TextButton.icon(
                   onPressed: scene.toggleLayers,
                   icon: Icon(
@@ -344,18 +372,21 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       Level.io => 'I/O die',
       Level.core => 'Zen 5 core',
     };
-    final hint = switch (scene.level) {
-      Level.package =>
-        scene.expanded
-            ? 'Lid, silicon and substrate. Drag to orbit or tap a die to inspect it.'
-            : 'Drag to orbit, pinch or scroll to zoom, or pan with two fingers. Tap the lid to look inside.',
-      Level.dies =>
-        'Choose a compute die or the I/O die to explore its layout.',
-      Level.ccd =>
-        'Six blue sites are enabled. The two gray sites are disabled.',
-      Level.io => 'Select a block to learn how the processor communicates.',
-      Level.core => 'Inspect the front end, execution units and caches.',
-    };
+    final hint = scene.expanded && scene.level != Level.package
+        ? 'From top to bottom, metal routing, silicon blocks and their base. Tap a block to inspect it.'
+        : switch (scene.level) {
+            Level.package =>
+              scene.expanded
+                  ? 'Lid, silicon and substrate. Drag to orbit or tap a die to inspect it.'
+                  : 'Drag to orbit, pinch or scroll to zoom, or pan with two fingers. Tap the lid to look inside.',
+            Level.dies =>
+              'Choose a compute die or the I/O die to explore its layout.',
+            Level.ccd =>
+              'Six blue sites are enabled. The two gray sites are disabled.',
+            Level.io =>
+              'Select a block to learn how the processor communicates.',
+            Level.core => 'Inspect the front end, execution units and caches.',
+          };
     return Container(
       margin: const EdgeInsets.fromLTRB(14, 8, 14, 10),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
@@ -371,7 +402,8 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
             children: [
               Expanded(
                 child: Text(
-                  part?.name ?? (scene.expanded ? 'Exploded view' : title),
+                  scene.focusTitle ??
+                      (scene.expanded ? 'Exploded view' : title),
                   style: const TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w800,

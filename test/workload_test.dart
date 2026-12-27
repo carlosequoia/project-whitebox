@@ -143,7 +143,7 @@ void main() {
         game.tap(Offset(p[0], p[1]));
         expect(game.selected, same(s));
       }
-      game.toggleHeat();
+      game.toggleView(WorkloadView.cache);
     }
     game.onDispose();
   });
@@ -173,7 +173,12 @@ void main() {
       await tap('Memory-intensive');
       expect(game.clock.run.preset, CpuPreset.memory);
       await tap('Cache map');
-      expect(game.heat, isTrue);
+      expect(game.view, WorkloadView.cache);
+      await tap('Heat');
+      expect(game.view, WorkloadView.thermal);
+      expect(find.text('Simulated heat'), findsOneWidget);
+      await tap('Heat');
+      expect(game.view, WorkloadView.activity);
       await tap('Play');
       await tap('Pause');
       await tester.tap(find.byTooltip('Next tick'));

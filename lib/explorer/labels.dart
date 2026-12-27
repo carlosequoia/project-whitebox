@@ -61,6 +61,7 @@ class Labels {
     double w,
     double h,
     Part? focus,
+    int? unit,
   ) {
     for (int i = 0; i < _tags.length; i++) {
       _tags[i].visible = false;
@@ -70,7 +71,7 @@ class Labels {
       final tag = _tags[i], p = tag.part;
       if (focus != null && p != focus) continue;
       final y = mesh is! PackageMesh
-          ? .2
+          ? mesh.surface
           : p == packageParts.first
           ? .48 + mesh.lidLift
           : p == packageParts.last
@@ -79,7 +80,11 @@ class Labels {
           ? .02 + mesh.boardLift
           : .2 + mesh.dieLift;
       camera.project(
-        p == packageParts.first ? -.95 : p.x,
+        p == packageParts.first
+            ? -.95
+            : p.repeat > 1
+            ? SiliconMesh.unitX(p, unit ?? (p.repeat - 1) ~/ 2)
+            : p.x,
         y,
         p == packageParts.first ? -.78 : p.z,
         _point,

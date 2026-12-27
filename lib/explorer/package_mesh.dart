@@ -14,10 +14,13 @@ class PackageMesh extends Mesh {
     (i) => Color.fromARGB(119 - i * 3, 3, 31, 37),
   );
   double _spread = 0;
+  @override
   set spread(double value) {
     _spread = value;
-    elevation = _caps.elevation = -2.45 * value;
-    _shell.elevation = _recess.elevation = 2.2 * value;
+    // Lift the lid first, then lower the populated substrate.
+    final drop = (value - .12).clamp(0.0, .88) / .88;
+    elevation = _caps.elevation = -2.45 * drop;
+    _shell.elevation = _recess.elevation = 2.2 * math.min(1, value * 1.12);
     // Keep the dies attached to the board until there is clearance.
     if (value > 0) _silicon.elevation = math.max(elevation, -.21 * (1 - value));
   }
@@ -32,6 +35,19 @@ class PackageMesh extends Mesh {
   final _hit = Float32List(2);
   late OrbitCamera _camera;
   final _flat = Paint();
+  final _gold = Paint()
+    ..shader = Gradient.linear(
+      const Offset(-2, -1),
+      const Offset(2, 1),
+      const [
+        Color(0xffcc913c),
+        Color(0xffffe996),
+        Color(0xffe5a942),
+        Color(0xffffdc7b),
+        Color(0xffb88333),
+      ],
+      const [0, .25, .5, .75, 1],
+    );
   final _seats = Path(), _bumps = Path();
   final _seatShadow = Paint()
     ..color = const Color(0x80072531)
@@ -265,7 +281,7 @@ class PackageMesh extends Mesh {
     if (_showPads) {
       canvas.save();
       camera.onPlane(canvas, _bottom + boardLift);
-      canvas.drawPath(_contacts, _flat..color = const Color(0xffffcf67));
+      canvas.drawPath(_contacts, _gold);
       canvas.restore();
     }
     if (!_below) {
@@ -274,7 +290,7 @@ class PackageMesh extends Mesh {
         camera.onPlane(canvas, boardLift + .003);
         canvas.drawPath(_seats, _seatShadow);
         canvas.drawPath(_seats, _flat..color = const Color(0xff103f42));
-        canvas.drawPath(_bumps, _flat..color = const Color(0xffdabb7c));
+        canvas.drawPath(_bumps, _gold);
         canvas.restore();
       }
       if (_spread < .6) {

@@ -29,7 +29,25 @@ class ExplorerScene extends Game {
   static final _layers = [packageParts[0], ...dies, packageParts[1]];
   bool expanded = false;
   double _spread = 0;
-  List<Part> get parts => expanded ? _layers : partsFor(level);
+  List<Part> get parts =>
+      expanded && level == Level.package ? _layers : partsFor(level);
+  _LevelFlight? _flight;
+  bool get inFlight => _flight != null;
+  int? unit;
+  String? get focusTitle {
+    final part = selected;
+    if (part == null || unit == null) return part?.name;
+    final kind = part.repeat == 6 ? 'ALU' : 'AGU';
+    return '$kind ${unit! + 1} of ${part.repeat}';
+  }
+
+  void _focus(Part? part, [int? index]) {
+    selected = part;
+    unit = index;
+    final current = mesh;
+    if (current is SiliconMesh) current.focus(part, index);
+  }
+
   Part? selected;
   final _projected = Float32List(2);
   double _remaining = 0;
@@ -47,13 +65,15 @@ class ExplorerScene extends Game {
   }
 
   void toggleLayers() {
-    if (level != Level.package || flow != null) return;
+    if (flow != null) return;
+    _flight = null;
     _setLayers(!expanded);
-    selected = null;
+    _focus(null);
     spinning = false;
-    _targetZoom = expanded ? .84 : 1;
-    _targetPitch = expanded ? .385 : .77;
-    _targetYaw = expanded ? -.18 : -.58;
+    final package = level == Level.package;
+    _targetZoom = expanded ? (package ? .84 : 1.04) : (package ? 1 : 1.13);
+    _targetPitch = expanded ? (package ? .385 : .34) : (package ? .77 : 1.12);
+    _targetYaw = expanded ? -.16 : (package ? -.58 : -.21);
     _targetX = _targetY = 0;
     _remaining = .65;
     changed.value++;
@@ -114,7 +134,7 @@ class ExplorerScene extends Game {
       }
       return;
     }
-    final tag = labels.pick(point);
+    final tag = inFlight ? null : labels.pick(point);
     if (tag != null) {
       select(tag);
       return;
@@ -122,31 +142,48 @@ class ExplorerScene extends Game {
     final name = mesh.pick(point.dx, point.dy);
     for (final p in parts) {
       if (name == p.name) {
-        select(p);
+        final current = mesh;
+        final index = p.repeat > 1 && current is SiliconMesh
+            ? current.unitAt(p, point)
+            : null;
+        select(p, index: index);
         return;
       }
     }
     reset();
   }
 
-  void select(Part part) {
-    if (expanded && dies.contains(part)) {
+  void select(Part part, {int? index}) {
+    _flight = null;
+    if (expanded && level == Level.package && dies.contains(part)) {
       trail.add(packageParts.first);
-      _loadLevel();
+      _loadLevel(part);
     } else if (expanded) {
       _setLayers(false);
     }
-    selected = part;
+    _focus(part, index);
     spinning = false;
     _targetPitch = part == packageParts.last ? -1.12 : 1.15;
     _targetYaw = -.19;
-    _targetZoom = level == Level.package ? 1.16 : 1.48;
+    _targetZoom = level == Level.package
+        ? 1.16
+        : index != null
+        ? 2.65
+        : level == Level.core
+        ? 1.92
+        : 1.48;
     final target = OrbitCamera()
       ..pitch = _targetPitch
       ..yaw = _targetYaw
       ..zoom = _targetZoom
       ..prepare(size.x, size.y, 0);
-    target.project(part.x, 0, part.z, _projected, 0);
+    target.project(
+      index == null ? part.x : SiliconMesh.unitX(part, index),
+      level == Level.package ? 0 : .194,
+      part.z,
+      _projected,
+      0,
+    );
     _targetX = size.x / 2 - _projected[0];
     _targetY = size.y / 2 - _projected[1];
     _remaining = .46;
@@ -157,7 +194,7 @@ class ExplorerScene extends Game {
     final part = selected;
     if (part == null || part.inside == null) return;
     trail.add(part);
-    _loadLevel();
+    _loadLevel(part);
   }
 
   void back() {
@@ -173,17 +210,24 @@ class ExplorerScene extends Game {
   }
 
   void goTo(int index) {
+    if (index == trail.length) {
+      reset();
+      return;
+    }
+    final anchor = trail[index];
     trail.removeRange(index, trail.length);
-    _loadLevel();
+    _loadLevel(anchor, reverse: true);
   }
 
-  void _loadLevel() {
+  void _loadLevel(Part anchor, {bool reverse = false}) {
+    final outgoing = _LevelFlight(mesh, orbit, anchor, reverse);
     expanded = false;
     _spread = 0;
     labels.dispose();
     labels = Labels(parts);
     mesh = modelFor(level);
     reset();
+    _flight = outgoing;
   }
 
   @override
@@ -198,13 +242,15 @@ class ExplorerScene extends Game {
   Color backgroundColor() => const Color(0xffffffff);
 
   void reset() {
+    _flight = null;
     if (expanded) _setLayers(false);
     _spread = 0;
-    if (mesh is PackageMesh) (mesh as PackageMesh).spread = 0;
+    mesh.spread = 0;
     orbit.reset();
-    selected = null;
+    _focus(null);
     spinning = level == Level.package;
     if (!spinning) {
+      orbit.zoom = 1.13;
       orbit.pitch = 1.12;
       orbit.yaw = -.21;
     }
@@ -220,6 +266,7 @@ class ExplorerScene extends Game {
   }
 
   void move(double dx, double dy, double factor, bool pan) {
+    _flight = null;
     _remaining = 0;
     spinning = false;
     orbit.zoom = (orbit.zoom * factor).clamp(.65, 2.8);
@@ -248,11 +295,13 @@ class ExplorerScene extends Game {
     }
     if (touches > 0) return;
     _time += dt;
+    final flight = _flight;
+    if (flight != null && flight.advance(dt)) _flight = null;
     if (spinning) orbit.yaw += dt * .085;
     final target = expanded ? 1.0 : 0.0;
-    if (_spread != target && mesh is PackageMesh) {
+    if (_spread != target) {
       _spread = (_spread + (expanded ? 1 : -1) * dt / .65).clamp(0.0, 1.0);
-      (mesh as PackageMesh).spread = _spread * _spread * (3 - 2 * _spread);
+      mesh.spread = _spread * _spread * (3 - 2 * _spread);
     }
     if (_remaining > 0) {
       final fraction = min(1.0, dt / _remaining);
@@ -301,7 +350,75 @@ class ExplorerScene extends Game {
     }
     canvas.drawOval(_oval, _shadow);
     canvas.restore();
+    final flight = _flight;
+    if (flight != null) {
+      flight.draw(
+        canvas,
+        mesh,
+        orbit,
+        size.x,
+        size.y,
+        sin(_time * 1.55) * span * .012,
+      );
+      return;
+    }
     mesh.draw(canvas, orbit);
-    labels.draw(canvas, orbit, mesh, size.x, size.y, selected);
+    labels.draw(canvas, orbit, mesh, size.x, size.y, selected, unit);
+  }
+}
+
+/// Keep the departing pose while a child opens from its parent's projected
+/// footprint. Reversing the same motion makes Back land on the original site.
+class _LevelFlight {
+  _LevelFlight(this.previous, OrbitCamera from, this.anchor, this.reverse) {
+    saved
+      ..yaw = from.yaw
+      ..pitch = from.pitch
+      ..zoom = from.zoom
+      ..panX = from.panX
+      ..panY = from.panY;
+  }
+  final Mesh previous;
+  final Part anchor;
+  final bool reverse;
+  final saved = OrbitCamera();
+  final _xy = Float32List(2);
+  double _elapsed = 0;
+  static final _wash = List.generate(
+    101,
+    (i) => Color.fromARGB((255 * i / 100).round(), 255, 255, 255),
+  );
+
+  bool advance(double dt) {
+    _elapsed += dt / .48;
+    return _elapsed >= 1;
+  }
+
+  void draw(
+    Canvas canvas,
+    Mesh current,
+    OrbitCamera orbit,
+    double width,
+    double height,
+    double bob,
+  ) {
+    saved.prepare(width, height, bob);
+    final parent = reverse ? current : previous;
+    final outer = reverse ? orbit : saved;
+    final child = reverse ? previous : current;
+    final inner = reverse ? saved : orbit;
+    final u = reverse ? 1 - _elapsed : _elapsed;
+    final t = u * u * (3 - 2 * u);
+    parent.draw(canvas, outer);
+    canvas.drawColor(_wash[(100 * t).round()], BlendMode.srcOver);
+    if (t < .001) return;
+    final y = parent is PackageMesh
+        ? (anchor == packageParts.first
+              ? .47 + parent.lidLift
+              : .194 + parent.dieLift)
+        : parent.surface;
+    outer.project(anchor.x, y, anchor.z, _xy, 0);
+    inner.frameFrom(_xy[0], _xy[1], t);
+    child.draw(canvas, inner);
   }
 }

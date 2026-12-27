@@ -6,8 +6,11 @@ import 'package:flutter/painting.dart';
 
 import 'camera.dart';
 import 'data.dart';
+import 'heat_trace.dart';
 import 'meshes.dart';
 import 'workload.dart';
+
+enum WorkloadView { activity, cache, thermal }
 
 /// A live pass over the delidded package. Painting and picking use the same
 /// perspective plane on top of the existing silicon mesh.
@@ -38,15 +41,19 @@ class WorkloadGame extends Game {
       }
     }
   }
-  final mesh = modelFor(Level.dies);
+  // The live map replaces the static routing artwork on these faces.
+  final mesh = SiliconMesh(Level.dies, true, patterned: false);
   final orbit = OrbitCamera();
   final revision = ValueNotifier(0);
   WorkloadClock clock = WorkloadClock(WorkloadRun.preset(CpuPreset.gaming));
   CoreSite? selected;
-  bool heat = false;
+  WorkloadView view = WorkloadView.activity;
+  late HeatTrace heatTrace = HeatTrace(clock.run);
+  bool get thermal => view == WorkloadView.thermal;
 
   void setRun(WorkloadRun run) {
     clock = WorkloadClock(run)..speed = clock.speed;
+    heatTrace = HeatTrace(run);
     selected = run.code == null ? null : coreSites.first;
     revision.value++;
   }
@@ -66,8 +73,8 @@ class WorkloadGame extends Game {
     revision.value++;
   }
 
-  void toggleHeat() {
-    heat = !heat;
+  void toggleView(WorkloadView mode) {
+    view = view == mode ? WorkloadView.activity : mode;
     revision.value++;
   }
 
@@ -128,6 +135,29 @@ class WorkloadGame extends Game {
     Color(0xff4fe2c2),
     Color(0xffffdc6a),
   ];
+  static const heatRamp = [
+    Color(0xff283975),
+    Color(0xff286cd0),
+    Color(0xff9545a5),
+    Color(0xffdf4862),
+    Color(0xffff983c),
+    Color(0xffffe57a),
+  ];
+  static final _thermalColors = List.generate(101, (i) {
+    final segment = min(4, i ~/ 20);
+    return Color.lerp(
+      heatRamp[segment],
+      heatRamp[segment + 1],
+      i / 20 - segment,
+    )!;
+  });
+  Color _heatColor(int zone) =>
+      _thermalColors[(heatTrace.sample(clock, zone) * 100).round()];
+  final _vignette = Paint()
+    ..shader = RadialGradient(
+      colors: const [Color(0x00ffffff), Color(0x44051836)],
+      radius: .68,
+    ).createShader(_tile);
   final _routes = Path(), _pads = Path();
   final _tracePaint = Paint()
     ..color = const Color(0xff66b4a3)
@@ -184,6 +214,10 @@ class WorkloadGame extends Game {
     _text('Infinity Fabric'),
     _text('I/O die'),
     _text('Memory controller', _mint),
+    _text('Infinity Fabric', _navy),
+    _text('I/O die', _navy),
+    _text('Memory controller', _navy),
+    _text('Memory controller'),
   ];
 
   void _label(
@@ -215,7 +249,12 @@ class WorkloadGame extends Game {
         canvas.drawPath(_cross, _disabled);
       } else {
         final state = frame.cores[core];
-        if (heat) {
+        if (thermal) {
+          _rect(canvas, _tile, _heatColor(core));
+          canvas.drawRect(_tile, _vignette);
+          final bright = heatTrace.sample(clock, core) >= .65;
+          _label(canvas, _numbers[core + (bright ? 12 : 0)], 0, 0, .214);
+        } else if (view == WorkloadView.cache) {
           _rect(canvas, _left, ramp[min(4, state.l1)]);
           _rect(canvas, _right, ramp[min(4, state.l2)]);
         } else {
@@ -248,7 +287,7 @@ class WorkloadGame extends Game {
   void _link(Canvas canvas, int die, WorkloadFrame frame) {
     canvas.save();
     canvas.translate(dies[die].x, 0);
-    _rect(canvas, _lane, _navy);
+    _rect(canvas, _lane, thermal ? _heatColor(HeatTrace.fabric) : _navy);
     for (int i = 0; i < 2; i++) {
       final count = i == 0 ? frame.requests[die] : frame.replies[die];
       final phase = clock.position - clock.index;
@@ -282,22 +321,48 @@ class WorkloadGame extends Game {
     orbit.onPlane(canvas, .2);
     final frame = clock.frame;
     _rect(canvas, _io, _navy);
-    _rect(canvas, _bus, frame.reads + frame.returns > 0 ? active : idle);
+    _rect(
+      canvas,
+      _bus,
+      thermal
+          ? _heatColor(HeatTrace.fabric)
+          : frame.reads + frame.returns > 0
+          ? active
+          : idle,
+    );
     _rect(
       canvas,
       _controller,
-      frame.io > 0 ? const Color(0xff006e73) : const Color(0xff1e395c),
+      thermal
+          ? _heatColor(HeatTrace.controller)
+          : frame.io > 0
+          ? const Color(0xff006e73)
+          : const Color(0xff1e395c),
     );
     // One light per in-flight I/O service, up to twelve per side.
-    for (int i = 0; i < min(24, frame.io); i++) {
+    for (int i = 0; !thermal && i < min(24, frame.io); i++) {
       canvas.save();
       canvas.translate((i.isEven ? -1 : 1) * (.52 + (i ~/ 2) * .072), .91);
       _rect(canvas, _meter, _mint);
       canvas.restore();
     }
-    _label(canvas, _labels[3], 0, .4, .204);
-    _label(canvas, _labels[4], 0, .91, .2);
-    _label(canvas, _labels[5], 0, 1.2, .19);
+    final brightBus =
+        thermal && heatTrace.sample(clock, HeatTrace.fabric) >= .65;
+    final brightIO =
+        thermal && heatTrace.sample(clock, HeatTrace.controller) >= .65;
+    _label(canvas, _labels[brightBus ? 6 : 3], 0, .4, .204);
+    _label(canvas, _labels[brightIO ? 7 : 4], 0, .91, .2);
+    _label(
+      canvas,
+      _labels[brightIO
+          ? 8
+          : thermal
+          ? 9
+          : 5],
+      0,
+      1.2,
+      .19,
+    );
     for (int d = 0; d < 2; d++) {
       _link(canvas, d, frame);
       canvas.save();
@@ -309,7 +374,13 @@ class WorkloadGame extends Game {
       for (int c = 0; c < 6; c++) {
         canvas.save();
         canvas.translate(-.34 + c * .197, 0);
-        _rect(canvas, _bank, ramp[min(4, frame.cores[d * 6 + c].l3)]);
+        _rect(
+          canvas,
+          _bank,
+          thermal
+              ? _heatColor(HeatTrace.l3 + d)
+              : ramp[min(4, frame.cores[d * 6 + c].l3)],
+        );
         canvas.restore();
       }
       canvas.restore();

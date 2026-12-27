@@ -1,11 +1,44 @@
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:game1_betabuild/explorer/cache_experiment.dart';
 import 'package:game1_betabuild/explorer/simulation.dart';
 import 'package:game1_betabuild/explorer/simulation_game.dart';
 import 'package:game1_betabuild/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  test('dispatch precedes issue and recovery removes the wrong result', () {
+    final run = CpuSimulation();
+    final load = run.cycles.map((c) => c.states[Op.load.index]);
+    expect(load.take(4), [
+      StateAtCycle.fetch,
+      StateAtCycle.decode,
+      StateAtCycle.dispatch,
+      StateAtCycle.run,
+    ]);
+    expect(
+      run.blockedMultiply,
+      greaterThan(CpuSimulation(source: Source.l1).blockedMultiply),
+    );
+    expect(run.loadReady, lessThan(run.resolution));
+    expect(run.cycles[run.resolution - 1].values[Op.fall.index], 6);
+    final flush = run.cycles[run.resolution];
+    expect(flush.states[Op.fall.index], StateAtCycle.flushed);
+    expect(flush.states[Op.taken.index], StateAtCycle.fetch);
+    expect(flush.values[Op.fall.index], isNull);
+  });
+
+  test('cache lab refreshes recency and evicts within the selected set', () {
+    final trace = traceCache([0, 2, 1, 0, 4, 1]);
+    expect(trace[3].hit, isTrue);
+    expect(trace[4].victim, 2);
+    expect(trace[4].slots, [0, 4, 1, null]);
+    expect(trace[3].slots, [0, 2, 1, null]);
+    expect(trace.last.hits, 2);
+    expect(traceCache(Workload.reuse.lines).last.hits, 4);
+    expect(traceCache(Workload.stream.lines).last.hits, 0);
+  });
+
   test('cache hits shorten the request path and save cycles', () {
     int previous = 0;
     for (final source in Source.values) {
@@ -189,6 +222,39 @@ void main() {
           find.byType(GameWidget<SimulationGame>),
         )
         .currentGame;
+    await tester.tap(find.byTooltip('Compare workloads'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    await tester.ensureVisible(find.widgetWithText(ChoiceChip, 'Conflict'));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Conflict'));
+    await tester.pump();
+    await tester.ensureVisible(find.text('Next access'));
+    await tester.pump();
+    for (int i = 0; i < 3; i++) {
+      await tester.tap(find.text('Next access'));
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(find.textContaining('Replace line 2'), findsOneWidget);
+    await tester.ensureVisible(find.text('Try opposite prediction'));
+    await tester.pump();
+    await tester.tap(find.text('Try opposite prediction'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(game.run.predictTaken, isTrue);
+    await tester.tap(find.byTooltip('Compare workloads'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    final branch = find.text('Branch · ${game.run.resolution}');
+    await tester.ensureVisible(branch);
+    await tester.pump();
+    await tester.tap(branch);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(game.run.index, game.run.resolution);
+    expect(game.run.frame.branchTaken, isTrue);
+    await tester.tap(find.text('Predict taken'));
+    await tester.pump();
     await tester.tap(find.text('L1'));
     await tester.pump();
     expect(game.run.source, Source.l1);

@@ -59,6 +59,7 @@ class SimulationGame extends Game {
     '—',
     'Fetch',
     'Decode',
+    'Dispatch',
     'Waiting',
     'Running',
     'Ready',
@@ -69,6 +70,7 @@ class SimulationGame extends Game {
     0xff95a4b9,
     0xff5371b1,
     0xff7854c5,
+    0xff135f86,
     0xffa05c04,
     0xff125bdd,
     0xff007a72,
@@ -148,6 +150,7 @@ class SimulationGame extends Game {
     for (int i = 0; i < _states.length; i++) {
       add(_states[i], Color(_statusColors[i]));
     }
+    add('Spec.', const Color(0xff8a5609));
     for (final word in ['CORE A', 'STATE', 'VALUE', 'CYCLES']) {
       add(word, const Color(0xff576984), 10);
     }
@@ -314,6 +317,20 @@ class SimulationGame extends Game {
               ? const Color(0xff1959bc)
               : const Color(0xff34547d),
       );
+      // Show both endpoints even when paused at the start of a packet.
+      for (int j = 0; j < cycle.transfers.length; j++) {
+        final packet = cycle.transfers[j];
+        final incoming = packet.to.index == i;
+        if (!incoming && packet.from.index != i) continue;
+        c.drawRRect(
+          core || i == 4 || i == 5 ? _core : _node,
+          _paint
+            ..style = PaintingStyle.stroke
+            ..strokeWidth =
+                1 + 1.6 * (incoming ? run.fraction : 1 - run.fraction)
+            ..color = _messageColors[packet.kind.index],
+        );
+      }
       c.restore();
       _word(
         c,
@@ -347,6 +364,7 @@ class SimulationGame extends Game {
     0xffe2e9f3,
     0xff94abe4,
     0xff9674dd,
+    0xff52b1cb,
     0xffdfa039,
     0xff2669ee,
     0xff26b7a6,
@@ -363,17 +381,64 @@ class SimulationGame extends Game {
     for (int i = 0; i < Op.values.length; i++) {
       final y = 249 + i * 23.0;
       _line(c, 6, y - 11, 354, y - 11, const Color(0xffe4ebf4), 1);
-      _word(c, Op.values[i].code, 6, y, left: true);
-      _word(c, _states[cycle.states[i].index], 155, y);
+      final op = Op.values[i];
+      final stateNow = cycle.states[i];
+      final speculative =
+          (op == Op.fall || op == Op.taken) &&
+          cycle.branchTaken == null &&
+          stateNow != StateAtCycle.idle;
+      final flushing =
+          stateNow == StateAtCycle.flushed &&
+          run.index > 0 &&
+          run.cycles[run.index - 1].states[i] != StateAtCycle.flushed;
+      if (speculative || flushing || stateNow == StateAtCycle.run) {
+        _line(
+          c,
+          12,
+          y,
+          214,
+          y,
+          flushing
+              ? const Color(0xffffe0e2)
+              : speculative
+              ? const Color(0xfffff0ce)
+              : const Color(0xffe6f1ff),
+          19,
+        );
+      }
+      _word(c, op.code, 6, y, left: true);
+      if (stateNow == StateAtCycle.flushed) {
+        _line(
+          c,
+          6,
+          y,
+          6 + 98 * (flushing && run.playing ? .2 + .8 * run.fraction : 1),
+          y,
+          const Color(0xffc33d54),
+          1.6,
+        );
+      }
+      _word(
+        c,
+        speculative && stateNow == StateAtCycle.ready
+            ? 'Spec.'
+            : _states[stateNow.index],
+        153,
+        y,
+      );
       _word(c, _outputs[run.index][i], 207, y);
-      if (cycle.states[i] == StateAtCycle.run) {
+      if (run.fraction > 0 &&
+          stateNow != StateAtCycle.idle &&
+          stateNow != StateAtCycle.flushed &&
+          stateNow != StateAtCycle.retired &&
+          stateNow != StateAtCycle.ready) {
         _line(
           c,
           7,
           y + 8,
           7 + 107 * run.fraction,
           y + 8,
-          const Color(0xff5284e9),
+          _barColors[stateNow.index],
           1.8,
         );
       }

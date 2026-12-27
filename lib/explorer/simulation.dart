@@ -29,7 +29,17 @@ enum Op {
   final String code;
 }
 
-enum StateAtCycle { idle, fetch, decode, wait, run, ready, flushed, retired }
+enum StateAtCycle {
+  idle,
+  fetch,
+  decode,
+  dispatch,
+  wait,
+  run,
+  ready,
+  flushed,
+  retired,
+}
 
 enum LineState { invalid, shared, modified }
 
@@ -78,6 +88,12 @@ class CpuSimulation {
   final bool predictTaken;
   late final List<Cycle> cycles;
   int get last => cycles.length - 1;
+  int get loadReady =>
+      cycles.indexWhere((c) => c.values[Op.load.index] != null);
+  int get blockedMultiply =>
+      cycles.where((c) => c.states[Op.mul.index] == StateAtCycle.wait).length;
+  int get resolution => cycles.indexWhere((c) => c.branchTaken != null);
+  bool get mispredicted => cycles.last.branchTaken != predictTaken;
   double position = 0, speed = 1;
   bool playing = false;
   int get index => position.floor();
@@ -297,6 +313,7 @@ class _Machine {
         ? 'Core A fetches instructions while Core B reads X on the other CCD.'
         : 'Older instructions retire in order while the surviving path decodes.';
     var resolveBranch = false;
+    var arithmeticFinished = false;
     _retire();
     if (!second.complete) second.read(memory, wire);
     if (retired.contains(Op.store)) {
@@ -313,6 +330,7 @@ class _Machine {
           case Op.load:
             if (first.complete) _finish(op, first.response!);
           case Op.add:
+            arithmeticFinished = true;
             _finish(op, 2 + 3);
             note = 'ADD finishes early with R2 = 5. It must wait behind the older load to retire.';
           case Op.mul:
@@ -323,6 +341,7 @@ class _Machine {
             resolveBranch = true;
           case Op.fall:
           case Op.taken:
+            arithmeticFinished = true;
             _finish(op, values[1]! + (op == Op.taken ? -1 : 1));
             note = branchTaken == null
                 ? 'A speculative instruction produces R4 = ${values[op.index]}. It cannot retire yet.'
@@ -339,6 +358,8 @@ class _Machine {
           case StateAtCycle.fetch:
             states[i] = StateAtCycle.decode;
           case StateAtCycle.decode:
+            states[i] = StateAtCycle.dispatch;
+          case StateAtCycle.dispatch:
           case StateAtCycle.wait:
             final ready = switch (op) {
               Op.load || Op.add => true,
@@ -372,16 +393,13 @@ class _Machine {
       }
       if (cycle == 2) {
         _fetch(prediction ? Op.taken : Op.fall);
+        note =
+            'Dispatch LD and ADD to the scheduler. Predict ${prediction ? "taken" : "fall-through"} and fetch the speculative ${prediction ? "SUB" : "ADD"}.';
       }
       if (states[0] == StateAtCycle.run && !first.complete) {
         final status = first.read(memory, wire);
-        if (cycle == 2) {
-          note = 'Predict ${prediction ? "taken" : "fall-through"}. $status';
-        } else if (cycle == 3 || cycle == 5) {
-          if (wire.last.kind == Packet.request && first.cursor <= 3) {
-            note =
-                'L${first.cursor} ${first.response == null ? "miss" : "hit"}. $note';
-          }
+        if (arithmeticFinished) {
+          note = '$status $note';
         } else {
           note = status;
         }

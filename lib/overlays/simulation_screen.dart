@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../explorer/simulation.dart';
 import '../explorer/simulation_game.dart';
+import 'experiments_sheet.dart';
 
 const _ink = Color(0xff112b4b),
     _blue = Color(0xff155ae2),
@@ -16,6 +17,18 @@ class SimulationScreen extends StatefulWidget {
 
 class _SimulationScreenState extends State<SimulationScreen> {
   final game = SimulationGame();
+
+  void _experiments() {
+    if (game.run.playing) game.toggle();
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: Colors.white,
+      builder: (_) => ExperimentsSheet(game: game),
+    );
+  }
 
   void _guide() {
     if (game.run.playing) game.toggle();
@@ -229,7 +242,12 @@ class _SimulationScreenState extends State<SimulationScreen> {
       foregroundColor: _ink,
       actions: [
         IconButton(
-          tooltip: 'How to read the CpuSimulation',
+          tooltip: 'Compare workloads',
+          onPressed: _experiments,
+          icon: const Icon(Icons.science_outlined),
+        ),
+        IconButton(
+          tooltip: 'How to read the simulator',
           onPressed: _guide,
           icon: const Icon(Icons.help_outline),
         ),
@@ -308,7 +326,7 @@ class _Guide extends StatelessWidget {
             ),
             (
               '2  Follow the instructions',
-              'Core A loads X into R1. An independent ADD makes R2 = 5. MUL needs both registers. Ready means a result is available. Retired means it has committed in order.',
+              'Core A loads X into R1. An independent ADD makes R2 = 5. MUL needs both registers. After decode, dispatch puts work in the scheduler. Waiting means an operand is missing. Ready results can feed other instructions before retiring in order.',
             ),
             (
               '3  Check the branch',
@@ -320,7 +338,7 @@ class _Guide extends StatelessWidget {
             ),
             (
               '5  Compare cycles',
-              'Drag the timeline or step backward. The colored bars show each instruction’s past states. Changing a setting restarts the run. A tick is one model step. Actual Zen 5 widths, protocols and latencies differ.',
+              'Drag the timeline or step backward. Amber rows are speculative. A crossed-out instruction was flushed. Colored bars show earlier stages. Use the flask to compare runs or explore cache replacement. Changing a setting restarts the run. A tick is one model step. Actual Zen 5 widths, protocols and latencies differ.',
             ),
           ]) ...[
             const SizedBox(height: 14),

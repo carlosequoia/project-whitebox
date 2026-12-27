@@ -164,6 +164,17 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                     ),
                   ),
                 ),
+              if (scene.flow == null && scene.level == Level.package)
+                TextButton.icon(
+                  onPressed: scene.toggleLayers,
+                  icon: Icon(
+                    scene.expanded
+                        ? Icons.layers_clear_outlined
+                        : Icons.layers_outlined,
+                    size: 17,
+                  ),
+                  label: Text(scene.expanded ? 'Assemble' : 'Layers'),
+                ),
               IconButton(
                 tooltip: 'Reset View',
                 onPressed: scene.reset,
@@ -359,7 +370,10 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       Level.core => 'Zen 5 core',
     };
     final hint = switch (scene.level) {
-      Level.package => 'Drag to orbit, pinch or scroll to zoom, or pan with two fingers. Tap the lid to look inside.',
+      Level.package =>
+        scene.expanded
+            ? 'Lid, silicon and substrate. Drag to orbit or tap a die to inspect it.'
+            : 'Drag to orbit, pinch or scroll to zoom, or pan with two fingers. Tap the lid to look inside.',
       Level.dies =>
         'Choose a compute die or the I/O die to explore its layout.',
       Level.ccd =>
@@ -382,7 +396,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
             children: [
               Expanded(
                 child: Text(
-                  part?.name ?? title,
+                  part?.name ?? (scene.expanded ? 'Exploded view' : title),
                   style: const TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
@@ -428,7 +442,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 },
               ),
               child: ListView.separated(
-                key: ValueKey(scene.level),
+                key: ValueKey((scene.level, scene.expanded)),
                 scrollDirection: Axis.horizontal,
                 itemCount: scene.parts.length,
                 separatorBuilder: (_, _) => const SizedBox(width: 6),

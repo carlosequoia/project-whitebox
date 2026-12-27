@@ -2,9 +2,26 @@ part of 'meshes.dart';
 
 /// A single extruded perimeter with two recessed bays per side. The upper
 /// ring follows the same vertices, inset even at the concave corners.
-class _PackageMesh extends Mesh {
+class PackageMesh extends Mesh {
   static const _top = .47, _bottom = -.24;
-  final _shell = Mesh();
+  final _shell = Mesh(), _recess = Mesh(), _caps = Mesh();
+  late final _silicon = modelFor(Level.dies, includeBoard: false);
+  double get lidLift => _shell.elevation;
+  double get boardLift => elevation;
+  double get dieLift => _silicon.elevation;
+  static final _shadowTints = List.generate(
+    40,
+    (i) => Color.fromARGB(119 - i * 3, 3, 31, 37),
+  );
+  double _spread = 0;
+  set spread(double value) {
+    _spread = value;
+    elevation = _caps.elevation = -2.45 * value;
+    _shell.elevation = _recess.elevation = 2.2 * value;
+    // Keep the dies attached to the board until there is clearance.
+    if (value > 0) _silicon.elevation = math.max(elevation, -.21 * (1 - value));
+  }
+
   final _outline = Path(),
       _footprint = Path(),
       _contacts = Path(),
@@ -15,6 +32,10 @@ class _PackageMesh extends Mesh {
   final _hit = Float32List(2);
   late OrbitCamera _camera;
   final _flat = Paint();
+  final _seats = Path(), _bumps = Path();
+  final _seatShadow = Paint()
+    ..color = const Color(0x80072531)
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, .075);
   final _brushed = Paint()
     ..shader = Gradient.linear(
       const Offset(-2, -1.3),
@@ -83,10 +104,39 @@ class _PackageMesh extends Mesh {
     return out;
   }
 
-  _PackageMesh() {
+  PackageMesh() {
     final lid = packageParts[0].name, substrate = packageParts[1].name;
     box(substrate, 0, -.12, 0, 4.5, .24, 4.5, 0x16655b, 0);
+    // Copper tooling marks and short traces at the perimeter.
+    for (final side in [-1.0, 1.0]) {
+      for (var i = -7; i <= 7; i++) {
+        final v = i * .24;
+        box(substrate, v, .002, side * 2.14, .055, 0, .04, 0xb89c5e, 1);
+        box(substrate, side * 2.14, .002, v, .04, 0, .055, 0xb89c5e, 1);
+        box(substrate, v, .001, side * 1.93, .012, 0, .37, 0x377868, 1);
+        box(substrate, side * 1.93, .001, v, .37, 0, .012, 0x377868, 1);
+      }
+    }
     seal();
+    // The pad fields line up with the actual die footprints as the stack opens.
+    for (final die in dies) {
+      final x = die.x - die.width / 2, z = die.z - die.depth / 2;
+      _seats.addRect(Rect.fromLTWH(x, z, die.width, die.depth));
+      final columns = (die.width / .17).floor();
+      final rows = (die.depth / .17).floor();
+      for (int i = 0; i < columns; i++) {
+        for (int j = 0; j < rows; j++) {
+          _bumps.addRect(
+            Rect.fromLTWH(
+              x + (i + .5) * die.width / columns - .027,
+              z + (j + .5) * die.depth / rows - .027,
+              .054,
+              .054,
+            ),
+          );
+        }
+      }
+    }
     final base = _perimeter(0);
     for (int i = 0; i < base.length; i += 2) {
       final j = (i + 2) % base.length;
@@ -109,7 +159,7 @@ class _PackageMesh extends Mesh {
           : inset
           ? 0x596572
           : 0x75818f;
-      _shell._quad(
+      (inset ? _recess : _shell)._quad(
         lid,
         [u, .42, v, x, .42, z, x, 0, z, u, 0, v],
         tint,
@@ -145,7 +195,7 @@ class _PackageMesh extends Mesh {
       for (final p in [-1.16, -.84, -.52, .52, .84, 1.16]) {
         for (final alongX in [false, true]) {
           final x = alongX ? p : side * 1.85, z = alongX ? side * 1.85 : p;
-          _shell.box(
+          _caps.box(
             substrate,
             x,
             .057,
@@ -157,7 +207,7 @@ class _PackageMesh extends Mesh {
             2,
           );
           for (final edge in [-.115, .115]) {
-            _shell.box(
+            _caps.box(
               substrate,
               x + (alongX ? 0 : edge),
               .116,
@@ -173,6 +223,8 @@ class _PackageMesh extends Mesh {
       }
     }
     _shell.seal();
+    _caps.seal();
+    _recess.seal();
     for (int i = -11; i <= 11; i++) {
       for (int j = -11; j <= 11; j++) {
         if (i.abs() < 3 && j.abs() < 3) continue;
@@ -200,34 +252,59 @@ class _PackageMesh extends Mesh {
   @override
   void draw(Canvas canvas, OrbitCamera camera) {
     _camera = camera;
-    _below = camera.eyeHeight <= 0;
-    _showPads = camera.eyeHeight < _bottom;
-    _showLid = camera.eyeHeight > _top;
-    if (camera.eyeHeight <= 0) _shell.draw(canvas, camera);
+    final top = _top + lidLift;
+    _below = camera.eyeHeight <= boardLift;
+    _showPads = camera.eyeHeight < _bottom + boardLift;
+    _showLid = camera.eyeHeight > top;
+    if (_below) {
+      _shell.draw(canvas, camera);
+      _caps.draw(canvas, camera);
+      _recess.draw(canvas, camera);
+    }
     super.draw(canvas, camera);
     if (_showPads) {
       canvas.save();
-      camera.onPlane(canvas, _bottom);
+      camera.onPlane(canvas, _bottom + boardLift);
       canvas.drawPath(_contacts, _flat..color = const Color(0xffffcf67));
       canvas.restore();
     }
-    if (camera.eyeHeight > 0) {
-      canvas.save();
-      camera.onPlane(canvas, 0);
-      canvas.drawPath(_footprint, _shade);
-      canvas.restore();
+    if (!_below) {
+      if (_spread >= .08) {
+        canvas.save();
+        camera.onPlane(canvas, boardLift + .003);
+        canvas.drawPath(_seats, _seatShadow);
+        canvas.drawPath(_seats, _flat..color = const Color(0xff103f42));
+        canvas.drawPath(_bumps, _flat..color = const Color(0xffdabb7c));
+        canvas.restore();
+      }
+      if (_spread < .6) {
+        canvas.save();
+        camera.onPlane(canvas, boardLift);
+        _shade.color = _shadowTints[(_spread * 65).round()];
+        canvas.drawPath(_footprint, _shade);
+        canvas.restore();
+      }
+      if (_spread < .08) _recess.draw(canvas, camera);
+      _caps.draw(canvas, camera);
+      if (_spread >= .08) {
+        _silicon.draw(canvas, camera);
+        _recess.draw(canvas, camera);
+      }
       _shell.draw(canvas, camera);
     }
     if (!_showLid) return;
     for (int i = 0; i < _ring.length; i += 2) {
-      camera.project(_ring[i], _top, _ring[i + 1], _projected, i);
+      camera.project(_ring[i], top, _ring[i + 1], _projected, i);
     }
     canvas.save();
-    final scale = camera.onPlane(canvas, _top);
+    final scale = camera.onPlane(canvas, top);
     canvas.drawPath(_outline, _brushed);
     canvas.clipPath(_outline);
     canvas.save();
-    canvas.translate(1.45 * math.sin(camera.yaw), -.85);
+    canvas.translate(
+      1.45 * math.sin(camera.yaw),
+      -.85 + .45 * math.cos(camera.pitch * 2),
+    );
     canvas.scale(1, .72);
     canvas.drawRect(const Rect.fromLTRB(-2, -2, 2, 2), _shine);
     canvas.restore();
@@ -243,7 +320,7 @@ class _PackageMesh extends Mesh {
     // the lettering first so the stroke and highlight use screen pixels.
     final width = math.min(
       .035 * scale,
-      .10 * scale * (camera.eyeHeight - _top) / OrbitCamera.distance,
+      .10 * scale * (camera.eyeHeight - top) / OrbitCamera.distance,
     );
     if (width < .3) return;
     camera.projectPlanePath(_etch, _projectedEtch);
@@ -295,7 +372,13 @@ class _PackageMesh extends Mesh {
       }
     }
     final wall = _shell.pick(x, y);
-    return _below ? board ?? wall : wall ?? board;
+    final back = _recess.pick(x, y);
+    final cap = _caps.pick(x, y);
+    if (_below) return board ?? back ?? cap ?? wall;
+    if (_spread >= .08) {
+      return wall ?? back ?? _silicon.pick(x, y) ?? cap ?? board;
+    }
+    return wall ?? cap ?? back ?? board;
   }
 }
 

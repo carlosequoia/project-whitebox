@@ -19,6 +19,7 @@ class _Solid {
 /// Solids in each horizontal layer have disjoint footprints. Decorations
 /// occupy separate planes so a large face never sorts through its details.
 class Mesh {
+  double elevation = 0;
   final _parts = <_Solid>[];
   final _points = <double>[];
   final _tints = <int>[];
@@ -223,7 +224,7 @@ class Mesh {
     // Insertion sort keeps the previous frame's nearly sorted order.
     for (var i = 0; i < _parts.length; i++) {
       final p = _parts[i];
-      p.depth = camera.depth(p.x, p.y, p.z);
+      p.depth = camera.depth(p.x, p.y + elevation, p.z);
       var j = i;
       while (j > 0) {
         final q = _parts[j - 1];
@@ -238,7 +239,13 @@ class Mesh {
       _parts[j] = p;
     }
     for (int i = 0, j = 0; i < world.length; i += 3, j += 2) {
-      camera.project(world[i], world[i + 1], world[i + 2], screen, j);
+      camera.project(
+        world[i],
+        world[i + 1] + elevation,
+        world[i + 2],
+        screen,
+        j,
+      );
     }
     var k = 0;
     for (int s = 0; s < _parts.length; s++) {
@@ -278,22 +285,24 @@ class Mesh {
   }
 }
 
-Mesh packageMesh() => _PackageMesh();
+PackageMesh packageMesh() => PackageMesh();
 
-Mesh modelFor(Level level) {
+Mesh modelFor(Level level, {bool includeBoard = true}) {
   if (level == Level.package) return packageMesh();
   final m = Mesh();
-  m.box(
-    '',
-    0,
-    -.14,
-    0,
-    4.5,
-    .25,
-    4.5,
-    level == Level.dies ? 0x218e7e : 0x23395a,
-    0,
-  );
+  if (includeBoard) {
+    m.box(
+      '',
+      0,
+      -.14,
+      0,
+      4.5,
+      .25,
+      4.5,
+      level == Level.dies ? 0x218e7e : 0x23395a,
+      0,
+    );
+  }
   for (final p in partsFor(level)) {
     final pitch = p.width / p.repeat;
     for (int i = 0; i < p.repeat; i++) {
@@ -317,6 +326,35 @@ Mesh modelFor(Level level) {
           3,
         );
         if (p.color != gray) {
+          // Fine bus bars and bond pads, in the gaps between routing bands.
+          if (w > .7 && p.depth > .6) {
+            for (final side in [-1, 1]) {
+              m.box(
+                p.name,
+                cx,
+                .196,
+                p.z + side * p.depth * .33,
+                w * .63 / columns,
+                0,
+                .025,
+                0xa3bfda,
+                4,
+              );
+              for (int pad = 0; pad < 3; pad++) {
+                m.box(
+                  p.name,
+                  cx + (pad - 1) * w * .21 / columns,
+                  .196,
+                  p.z + side * p.depth * .26,
+                  .032,
+                  0,
+                  .035,
+                  0xffda91,
+                  4,
+                );
+              }
+            }
+          }
           for (int k = 0; k < 3; k++) {
             m.box(
               p.name,

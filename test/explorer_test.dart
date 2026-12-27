@@ -62,6 +62,41 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('separate the layers, pick a die and reassemble the package', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MyApp());
+    await tester.pump();
+    final view = find.byType(GameWidget<ExplorerScene>);
+    final scene = tester
+        .state<GameWidgetState<ExplorerScene>>(view)
+        .currentGame;
+    await tester.tap(find.text('Layers'));
+    for (int i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 75));
+    }
+    expect(find.text('Assemble'), findsOneWidget);
+    final mesh = scene.mesh as PackageMesh;
+    expect(mesh.lidLift, greaterThan(mesh.dieLift));
+    expect(mesh.boardLift, lessThan(mesh.dieLift));
+    final xy = Float32List(2);
+    for (final die in dies) {
+      scene.orbit.project(die.x, .196, die.z, xy, 0);
+      expect(mesh.pick(xy[0], xy[1]), die.name);
+    }
+    await tester.tapAt(tester.getTopLeft(view) + Offset(xy[0], xy[1]));
+    await tester.pump();
+    expect(scene.selected, dies.last);
+    expect(scene.level, Level.dies);
+    scene.goTo(0);
+    await tester.pump();
+    expect(scene.expanded, isFalse);
+    expect((scene.mesh as PackageMesh).lidLift, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('specs sheet displays clock, cache and launch details', (
     tester,
   ) async {

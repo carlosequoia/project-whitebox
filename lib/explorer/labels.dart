@@ -22,6 +22,10 @@ class _Tag {
       )..layout();
   final Part part;
   final TextPainter text;
+  late final RRect backing = RRect.fromRectAndRadius(
+    Rect.fromLTWH(-5, -2, text.width + 10, text.height + 4),
+    const Radius.circular(4),
+  );
   bool visible = false;
   double left = 0, top = 0;
   double get right => left + text.width;
@@ -65,13 +69,15 @@ class Labels {
     for (int i = 0; i < _tags.length; i++) {
       final tag = _tags[i], p = tag.part;
       if (focus != null && p != focus) continue;
-      final y = p == packageParts.first
-          ? .48
+      final y = mesh is! PackageMesh
+          ? .2
+          : p == packageParts.first
+          ? .48 + mesh.lidLift
           : p == packageParts.last
-          ? -.24
+          ? -.24 + mesh.boardLift
           : p == packageParts[1]
-          ? .02
-          : .2;
+          ? .02 + mesh.boardLift
+          : .2 + mesh.dieLift;
       camera.project(
         p == packageParts.first ? -.95 : p.x,
         y,
@@ -124,6 +130,8 @@ class Labels {
       canvas.drawCircle(Offset.zero, 4.5, _paper);
       canvas.drawCircle(Offset.zero, 3, _ink..style = PaintingStyle.fill);
       canvas.translate(tag.left - x, tag.top - anchor);
+      // A zoomed die can extend behind the label rail.
+      canvas.drawRRect(tag.backing, _paper);
       tag.text.paint(canvas, Offset.zero);
       canvas.restore();
     }

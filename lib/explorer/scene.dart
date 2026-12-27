@@ -26,7 +26,10 @@ class ExplorerScene extends Game {
   final changed = ValueNotifier(0);
   final trail = <Part>[];
   Level get level => trail.isEmpty ? Level.package : trail.last.inside!;
-  List<Part> get parts => partsFor(level);
+  static final _layers = [packageParts[0], ...dies, packageParts[1]];
+  bool expanded = false;
+  double _spread = 0;
+  List<Part> get parts => expanded ? _layers : partsFor(level);
   Part? selected;
   final _projected = Float32List(2);
   double _remaining = 0;
@@ -37,6 +40,25 @@ class ExplorerScene extends Game {
       _targetY = 0;
 
   FlowTrace? flow;
+  void _setLayers(bool visible) {
+    expanded = visible;
+    labels.dispose();
+    labels = Labels(parts);
+  }
+
+  void toggleLayers() {
+    if (level != Level.package || flow != null) return;
+    _setLayers(!expanded);
+    selected = null;
+    spinning = false;
+    _targetZoom = expanded ? .84 : 1;
+    _targetPitch = expanded ? .385 : .77;
+    _targetYaw = expanded ? -.18 : -.58;
+    _targetX = _targetY = 0;
+    _remaining = .65;
+    changed.value++;
+  }
+
   void showFlow(bool visible) {
     if (visible == (flow != null)) return;
     flow?.dispose();
@@ -108,6 +130,12 @@ class ExplorerScene extends Game {
   }
 
   void select(Part part) {
+    if (expanded && dies.contains(part)) {
+      trail.add(packageParts.first);
+      _loadLevel();
+    } else if (expanded) {
+      _setLayers(false);
+    }
     selected = part;
     spinning = false;
     _targetPitch = part == packageParts.last ? -1.12 : 1.15;
@@ -150,6 +178,8 @@ class ExplorerScene extends Game {
   }
 
   void _loadLevel() {
+    expanded = false;
+    _spread = 0;
     labels.dispose();
     labels = Labels(parts);
     mesh = modelFor(level);
@@ -168,6 +198,9 @@ class ExplorerScene extends Game {
   Color backgroundColor() => const Color(0xffffffff);
 
   void reset() {
+    if (expanded) _setLayers(false);
+    _spread = 0;
+    if (mesh is PackageMesh) (mesh as PackageMesh).spread = 0;
     orbit.reset();
     selected = null;
     spinning = level == Level.package;
@@ -197,8 +230,12 @@ class ExplorerScene extends Game {
     } else {
       orbit.yaw += dx * .009;
       orbit.pitch = (orbit.pitch - dy * .009).clamp(
-        flow == null ? -1.53 : 1.05,
-        1.53,
+        expanded
+            ? .32
+            : flow == null
+            ? -1.53
+            : 1.05,
+        expanded ? .7 : 1.53,
       );
     }
   }
@@ -212,9 +249,15 @@ class ExplorerScene extends Game {
     if (touches > 0) return;
     _time += dt;
     if (spinning) orbit.yaw += dt * .085;
+    final target = expanded ? 1.0 : 0.0;
+    if (_spread != target && mesh is PackageMesh) {
+      _spread = (_spread + (expanded ? 1 : -1) * dt / .65).clamp(0.0, 1.0);
+      (mesh as PackageMesh).spread = _spread * _spread * (3 - 2 * _spread);
+    }
     if (_remaining > 0) {
       final fraction = min(1.0, dt / _remaining);
-      final t = fraction * (2 - fraction);
+      // Ease out along the shortest arc, independently of the frame rate.
+      final t = 1 - (1 - fraction) * (1 - fraction) * (1 - fraction);
       orbit.panX += (_targetX - orbit.panX) * t;
       orbit.panY += (_targetY - orbit.panY) * t;
       orbit.pitch += (_targetPitch - orbit.pitch) * t;
@@ -242,7 +285,9 @@ class ExplorerScene extends Game {
       size.x / 2 + orbit.panX,
       size.y / 2 +
           orbit.panY +
-          span * (.105 + .26 * sin(orbit.pitch).abs()) * orbit.zoom,
+          span *
+              (.105 + .26 * sin(orbit.pitch).abs() + .27 * _spread) *
+              orbit.zoom,
     );
     final radius = span * orbit.zoom;
     if (_radius != radius) {

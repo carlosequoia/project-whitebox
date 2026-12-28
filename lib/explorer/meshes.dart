@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'camera.dart';
 import 'data.dart';
 
+part 'circuitry.dart';
 part 'package_mesh.dart';
 part 'silicon_mesh.dart';
 
@@ -21,6 +22,8 @@ class _Solid {
 /// occupy separate planes so a large face never sorts through its details.
 class Mesh {
   double elevation = 0;
+  double signalTime = 0;
+  void dispose() {}
   set spread(double value) {}
   double get surface => elevation + .2;
   final _parts = <_Solid>[];

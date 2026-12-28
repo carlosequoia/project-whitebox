@@ -5,7 +5,10 @@ part of 'meshes.dart';
 class PackageMesh extends Mesh {
   static const _top = .47, _bottom = -.24;
   final _shell = Mesh(), _recess = Mesh(), _caps = Mesh();
-  late final _silicon = modelFor(Level.dies, includeBoard: false);
+  Mesh? _exposed;
+  Mesh get _silicon => _exposed ??= modelFor(Level.dies, includeBoard: false);
+  @override
+  void dispose() => _exposed?.dispose();
   double get lidLift => _shell.elevation;
   double get boardLift => elevation;
   double get dieLift => _silicon.elevation;
@@ -303,6 +306,7 @@ class PackageMesh extends Mesh {
       if (_spread < .08) _recess.draw(canvas, camera);
       _caps.draw(canvas, camera);
       if (_spread >= .08) {
+        _silicon.signalTime = signalTime;
         _silicon.draw(canvas, camera);
         _recess.draw(canvas, camera);
       }

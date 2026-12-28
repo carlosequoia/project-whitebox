@@ -38,6 +38,7 @@ class SiliconMesh extends Mesh {
           );
         }
       }
+      if (patterned) _connect();
       _base.seal();
     }
     for (final part in partsFor(level)) {
@@ -55,14 +56,16 @@ class SiliconMesh extends Mesh {
           ..lineTo(r.left, r.top)
           ..lineTo(r.right, r.top);
         _feet.addRect(r.deflate(.025));
+        _contact.addRect(r.inflate(.028));
         if (!patterned) continue;
         if (level == Level.dies) {
           _preview(part, r);
         } else {
-          _patterns(part, r);
+          _art.layout(part, r);
         }
       }
     }
+    if (patterned) _texture = _bakeRouting();
     _body.seal();
     seal();
   }
@@ -71,7 +74,13 @@ class SiliconMesh extends Mesh {
   final bool hasBoard, patterned;
   final _base = Mesh(), _body = Mesh();
   final _pads = Path(), _feet = Path(), _edges = Path(), _finish = Path();
-  final _lanes = Path(), _traces = Path(), _banks = Path(), _vias = Path();
+  final _art = _Circuitry();
+  final _links = _Routes();
+  final _contact = Path();
+  static final _shadows = List.generate(
+    33,
+    (i) => Color.fromARGB(102 - i * 3, 3, 15, 30),
+  );
   final _paintFlat = Paint();
   final _pen = Paint()
     ..style = PaintingStyle.stroke
@@ -83,11 +92,13 @@ class SiliconMesh extends Mesh {
       const [
         Color(0x22152745),
         Color(0x08e3f9ff),
-        Color(0x55edffff),
+        Color(0x46b6fff5),
+        Color(0x65fff5da),
+        Color(0x30c1daff),
         Color(0x04dbefff),
         Color(0x30102345),
       ],
-      const [0, .38, .5, .62, 1],
+      const [0, .31, .46, .49, .52, .69, 1],
     );
   double _spread = 0;
   @override
@@ -140,50 +151,64 @@ class SiliconMesh extends Mesh {
       _inlays
           .putIfAbsent(Color(0xff000000 | block.color), Path.new)
           .addRect(area);
-      _patterns(block, area);
+      _art.layout(block, area);
     }
   }
 
-  // Repeated memory banks use dense word lines. Logic uses staggered signal
-  // routes with a contact at each end. All paths are built once per level.
-  void _patterns(Part part, Rect r) {
-    if (part.color == gray) return;
-    final cache =
-        part.name.contains('L1') ||
-        part.name.contains('L2') ||
-        part.name.contains('L3') ||
-        part.name == 'Op cache';
-    final cols = math.max(1, (r.width / (cache ? .31 : .47)).round());
-    final rows = math.max(1, (r.height / (cache ? .42 : .66)).round());
-    final w = (r.width - .065) / cols, h = (r.height - .065) / rows;
-    for (int col = 0; col < cols; col++) {
-      for (int row = 0; row < rows; row++) {
-        final x = r.left + .0325 + col * w, z = r.top + .0325 + row * h;
-        _banks.addRect(Rect.fromLTWH(x + .009, z + .009, w - .018, h - .018));
-        if (cache) {
-          for (int n = 1; n <= 6; n++) {
-            final y = z + h * n / 7;
-            _lanes
-              ..moveTo(x + .04, y)
-              ..lineTo(x + w - .04, y);
+  // Links lie on the carrier below the blocks so their ends disappear
+  // under the silicon at oblique angles and reappear in Layers.
+  void _connect() {
+    switch (level) {
+      case Level.dies:
+        for (final sign in [-1.0, 1.0]) {
+          _links.bundle(
+            Offset(sign * 1.04, -.55),
+            Offset(sign * .80, .25),
+            count: 9,
+          );
+          for (int i = 0; i < 3; i++) {
+            _links.bundle(
+              Offset(sign * (1.71 + i * .14), .2),
+              Offset(sign * (1.31 + i * .14), 1.92),
+              count: 3,
+              pitch: .034,
+            );
           }
-        } else {
-          for (int n = 0; n < 4; n++) {
-            final u = x + w * (.15 + n * .16), v = z + h * (.32 + .09 * n);
-            _traces
-              ..moveTo(u, z + h * .15)
-              ..lineTo(u, v)
-              ..lineTo(u + w * .2, v + h * .13)
-              ..lineTo(u + w * .2, z + h * .85);
-          }
-        }
-        for (final f in [.18, .82]) {
-          _vias.addRect(Rect.fromLTWH(x + w * f - .015, z + .025, .03, .028));
-          _vias.addRect(
-            Rect.fromLTWH(x + w * f - .015, z + h - .053, .03, .028),
+          _links.bundle(
+            Offset(sign * 1.44, -1.72),
+            Offset(sign * 1.18, -2.09),
+            count: 7,
           );
         }
-      }
+      case Level.ccd:
+        for (final site in ccdParts) {
+          if (site.inside != Level.core) continue;
+          _links.bundle(
+            Offset(site.x, site.z),
+            Offset(site.x * .85, site.z * .25),
+            count: 7,
+          );
+        }
+      case Level.io:
+        for (final sign in [-1.0, 1.0]) {
+          _links.bundle(
+            Offset(sign * 1.05, -1.32),
+            Offset(sign * .82, -.2),
+            count: 9,
+          );
+          _links.bundle(
+            Offset(sign * .82, .2),
+            Offset(sign * 1.05, 1.32),
+            count: 9,
+          );
+        }
+      case Level.core:
+        for (final sign in [-1.0, 1.0]) {
+          _links.bundle(Offset(sign * 1.15, -1.7), Offset(sign * .92, -.35));
+          _links.bundle(Offset(sign * .92, -.35), Offset(sign * 1.32, 1.77));
+        }
+      case Level.package:
+        break;
     }
   }
 
@@ -204,10 +229,16 @@ class SiliconMesh extends Mesh {
     if (camera.eyeHeight <= top) return;
     canvas.save();
     camera.onPlane(canvas, top);
+    canvas.drawPath(
+      _contact,
+      _paintFlat..color = _shadows[(_spread * 32).round()],
+    );
     canvas.drawPath(_feet, _paintFlat..color = const Color(0xff0c2032));
+    _links.drawMetal(canvas);
+    _links.drawPulses(canvas, signalTime);
     canvas.drawPath(_pads, _paintFlat..color = const Color(0xffdfbc75));
     if (_spread > 0) {
-      canvas.drawPath(_vias, _paintFlat..color = const Color(0xffd6ae67));
+      canvas.drawPath(_art.vias, _paintFlat..color = const Color(0xffd6ae67));
     }
     canvas.restore();
   }
@@ -218,9 +249,50 @@ class SiliconMesh extends Mesh {
     if (_spread == 0 || camera.eyeHeight <= elevation + .137) return;
     canvas.save();
     camera.onPlane(canvas, elevation + .137);
-    canvas.drawPath(_banks, _paintFlat..color = const Color(0x990b2443));
-    canvas.drawPath(_vias, _paintFlat..color = const Color(0xffffce79));
+    canvas.drawPath(_art.banks, _paintFlat..color = const Color(0x990b2443));
+    canvas.drawPath(_art.vias, _paintFlat..color = const Color(0xffffce79));
     canvas.restore();
+  }
+
+  // Bake the fixed paths once. Mipmaps filter subpixel gates during tilts
+  // and flights. Reflections and signals stay live on the same plane.
+  static const _pixels = 1024;
+  static const _source = Rect.fromLTWH(0, 0, 1024, 1024);
+  static const _board = Rect.fromLTWH(
+    -boardSize / 2,
+    -boardSize / 2,
+    boardSize,
+    boardSize,
+  );
+  final _sampling = Paint()..filterQuality = FilterQuality.medium;
+  Image? _texture;
+
+  Image _bakeRouting() {
+    final recorder = PictureRecorder();
+    final canvas = Canvas(recorder)
+      ..scale(_pixels / boardSize)
+      ..translate(boardSize / 2, boardSize / 2);
+    if (_inlays.isNotEmpty) {
+      canvas.drawPath(_finish, _paintFlat..color = const Color(0xff1e3956));
+      for (int i = 0; i < _inks.length; i++) {
+        final color = _inks[i];
+        canvas.drawPath(_inlays[color]!, _paintFlat..color = color);
+      }
+    }
+    _art.draw(canvas);
+    _wire(canvas, _edges, const Color(0xb8efffff), .014);
+    final picture = recorder.endRecording();
+    try {
+      return picture.toImageSync(_pixels, _pixels);
+    } finally {
+      picture.dispose();
+    }
+  }
+
+  @override
+  void dispose() {
+    _texture?.dispose();
+    _texture = null;
   }
 
   void _drawRouting(Canvas canvas, OrbitCamera camera) {
@@ -231,18 +303,8 @@ class SiliconMesh extends Mesh {
     if (!patterned || camera.eyeHeight <= surface) return;
     canvas.save();
     camera.onPlane(canvas, surface);
-    if (_inlays.isNotEmpty) {
-      canvas.drawPath(_finish, _paintFlat..color = const Color(0xff1e3956));
-      for (int i = 0; i < _inks.length; i++) {
-        final color = _inks[i];
-        canvas.drawPath(_inlays[color]!, _paintFlat..color = color);
-      }
-    }
-    canvas.drawPath(_banks, _paintFlat..color = const Color(0x8c0b2443));
-    _wire(canvas, _lanes, const Color(0xbbceffef), .018);
-    _wire(canvas, _traces, const Color(0xb0a6e8ff), .018);
-    canvas.drawPath(_vias, _paintFlat..color = const Color(0xffffdf98));
-    _wire(canvas, _edges, const Color(0xb8efffff), .014);
+    canvas.drawImageRect(_texture!, _source, _board, _sampling);
+    _art.routes.drawPulses(canvas, signalTime);
     canvas.save();
     canvas.clipPath(_finish, doAntiAlias: false);
     canvas.translate(1.6 * math.sin(camera.yaw), .6 * math.cos(camera.pitch));

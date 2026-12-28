@@ -36,6 +36,11 @@ class ExplorerScene extends Game {
   List<Part> get parts =>
       expanded && level == Level.package ? _layers : partsFor(level);
   _LevelFlight? _flight;
+  void _endFlight() {
+    _flight?.previous.dispose();
+    _flight = null;
+  }
+
   bool get inFlight => _flight != null;
   int? unit;
   String? get focusTitle {
@@ -54,7 +59,11 @@ class ExplorerScene extends Game {
 
   Part? selected;
   final _projected = Float32List(2);
-  double _remaining = 0;
+  double _remaining = 0, _duration = 0;
+  void _easeFor(double duration) {
+    _remaining = _duration = duration;
+  }
+
   double _targetZoom = 1,
       _targetPitch = 0,
       _targetYaw = 0,
@@ -70,7 +79,7 @@ class ExplorerScene extends Game {
 
   void toggleLayers() {
     if (flow != null) return;
-    _flight = null;
+    _endFlight();
     _overview = null;
     _setLayers(!expanded);
     _focus(null);
@@ -80,7 +89,7 @@ class ExplorerScene extends Game {
     _targetPitch = expanded ? (package ? .385 : .34) : (package ? .77 : 1.12);
     _targetYaw = expanded ? -.16 : (package ? -.58 : -.21);
     _targetX = _targetY = 0;
-    _remaining = .65;
+    _easeFor(.65);
     changed.value++;
   }
 
@@ -106,7 +115,7 @@ class ExplorerScene extends Game {
     _targetY =
         (-FlowTrace.z(index) * span * .024).clamp(-margin, margin) -
         span * .016;
-    _remaining = .55;
+    _easeFor(.55);
   }
 
   void togglePlay() {
@@ -141,7 +150,7 @@ class ExplorerScene extends Game {
     }
     final tag = inFlight ? null : labels.pick(point);
     if (tag != null) {
-      select(tag);
+      select(tag, index: tag == selected ? unit : null);
       return;
     }
     final name = mesh.pick(point.dx, point.dy);
@@ -163,7 +172,7 @@ class ExplorerScene extends Game {
   }
 
   void select(Part part, {int? index}) {
-    _flight = null;
+    _endFlight();
     if (expanded && level == Level.package && dies.contains(part)) {
       _parents.add((anchor: part, view: _View(this)));
       trail.add(packageParts.first);
@@ -196,7 +205,7 @@ class ExplorerScene extends Game {
     );
     _targetX = size.x / 2 - _projected[0];
     _targetY = size.y / 2 - _projected[1];
-    _remaining = .46;
+    _easeFor(.46);
     changed.value++;
   }
 
@@ -215,7 +224,7 @@ class ExplorerScene extends Game {
     }
     final previous = _overview;
     if (previous != null) {
-      _flight = null;
+      _endFlight();
       _overview = null;
       _focus(null);
       if (expanded != previous.expanded) _setLayers(previous.expanded);
@@ -225,7 +234,7 @@ class ExplorerScene extends Game {
       _targetPitch = previous.pitch;
       _targetYaw = previous.yaw;
       spinning = previous.spinning;
-      _remaining = .46;
+      _easeFor(.46);
       changed.value++;
       return;
     }
@@ -258,6 +267,7 @@ class ExplorerScene extends Game {
   }
 
   void _loadLevel(Part anchor, {bool reverse = false, _View? restore}) {
+    _endFlight();
     final outgoing = _LevelFlight(mesh, orbit, anchor, reverse);
     mesh = modelFor(level);
     expanded = restore?.expanded ?? false;
@@ -270,6 +280,8 @@ class ExplorerScene extends Game {
 
   @override
   void onDispose() {
+    _endFlight();
+    mesh.dispose();
     labels.dispose();
     flow?.dispose();
     changed.dispose();
@@ -280,7 +292,7 @@ class ExplorerScene extends Game {
   Color backgroundColor() => const Color(0xffffffff);
 
   void reset() {
-    _flight = null;
+    _endFlight();
     if (expanded) _setLayers(false);
     _resetPose(null);
     changed.value++;
@@ -319,14 +331,25 @@ class ExplorerScene extends Game {
   }
 
   void move(double dx, double dy, double factor, bool pan) {
-    _flight = null;
+    _endFlight();
     _remaining = 0;
     spinning = false;
-    orbit.zoom = (orbit.zoom * factor).clamp(.65, 2.8);
+    final previousZoom = orbit.zoom;
+    orbit.zoom = (previousZoom * factor).clamp(.65, 2.8);
     if (pan) {
       _fitBoard = false;
-      orbit.panX = (orbit.panX + dx).clamp(-size.x * .43, size.x * .43);
-      orbit.panY = (orbit.panY + dy).clamp(-size.y * .43, size.y * .43);
+      // Keep the point at the center of the view fixed as magnification
+      // changes. A selected part may already require more than 43% pan.
+      final ratio = orbit.zoom / previousZoom;
+      final limit = max(.43, orbit.zoom * .33);
+      orbit.panX = (orbit.panX * ratio + dx).clamp(
+        -size.x * limit,
+        size.x * limit,
+      );
+      orbit.panY = (orbit.panY * ratio + dy).clamp(
+        -size.y * limit,
+        size.y * limit,
+      );
     } else {
       orbit.yaw += dx * .009;
       orbit.pitch = (orbit.pitch - dy * .009).clamp(
@@ -348,8 +371,12 @@ class ExplorerScene extends Game {
     }
     if (touches > 0) return;
     _time += dt;
+    mesh.signalTime = _time;
     final flight = _flight;
-    if (flight != null && flight.advance(dt)) _flight = null;
+    if (flight != null) {
+      flight.previous.signalTime = _time;
+      if (flight.advance(dt)) _endFlight();
+    }
     if (spinning && flight == null && _remaining == 0) orbit.yaw += dt * .085;
     final target = expanded ? 1.0 : 0.0;
     if (_spread != target) {
@@ -357,9 +384,11 @@ class ExplorerScene extends Game {
       mesh.spread = _spread * _spread * (3 - 2 * _spread);
     }
     if (_remaining > 0) {
-      final fraction = min(1.0, dt / _remaining);
-      // Ease out along the shortest arc, independently of the frame rate.
-      final t = 1 - (1 - fraction) * (1 - fraction) * (1 - fraction);
+      // A ratio of the remaining distances keeps the motion independent
+      // of frame rate, including when a new target interrupts a flight.
+      final left = _remaining / _duration;
+      final next = max(0.0, _remaining - dt) / _duration;
+      final t = 1 - _smooth(next) / _smooth(left);
       orbit.panX += (_targetX - orbit.panX) * t;
       orbit.panY += (_targetY - orbit.panY) * t;
       orbit.pitch += (_targetPitch - orbit.pitch) * t;
@@ -420,6 +449,9 @@ class ExplorerScene extends Game {
   }
 }
 
+// Zero velocity and acceleration at both ends of the guided move.
+double _smooth(double x) => x * x * x * (10 + x * (6 * x - 15));
+
 class _View {
   _View(ExplorerScene scene)
     : zoom = scene.orbit.zoom,
@@ -478,8 +510,8 @@ class _LevelFlight {
     // the preview size. Blending while moving would show two sets of edges.
     const handoff = .15;
     final motion = max(0.0, (u - handoff) / (1 - handoff));
-    final t = motion * motion * (3 - 2 * motion);
-    parent.draw(canvas, outer);
+    final t = _smooth(motion);
+    if (t < 1) parent.draw(canvas, outer);
     canvas.drawColor(_wash[(100 * t).round()], BlendMode.srcOver);
     if (u <= 0) return;
     final y = parent is PackageMesh

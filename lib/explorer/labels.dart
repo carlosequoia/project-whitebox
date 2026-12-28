@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter/painting.dart';
@@ -6,11 +7,11 @@ import 'camera.dart';
 import 'data.dart';
 import 'meshes.dart';
 
-class _Tag {
-  _Tag(this.part)
+class _Caption {
+  _Caption(String title)
     : text = TextPainter(
         text: TextSpan(
-          text: part.name,
+          text: title,
           style: const TextStyle(
             color: Color(0xff194ca7),
             fontFamily: 'JetBrains Mono',
@@ -20,12 +21,50 @@ class _Tag {
         ),
         textDirection: TextDirection.ltr,
       )..layout();
-  final Part part;
   final TextPainter text;
   late final RRect backing = RRect.fromRectAndRadius(
     Rect.fromLTWH(-5, -2, text.width + 10, text.height + 4),
     const Radius.circular(4),
   );
+  void dispose() => text.dispose();
+}
+
+class _Tag {
+  _Tag(this.part)
+    : normal = _Caption(part.name),
+      expanded = _description(part),
+      units = [
+        for (int i = 0; part.repeat > 1 && i < part.repeat; i++)
+          _Caption('${part.repeat == 6 ? "ALU" : "AGU"} ${i + 1}'),
+      ];
+  final Part part;
+  final _Caption normal;
+  final _Caption? expanded;
+  final List<_Caption> units;
+  late _Caption current;
+  TextPainter get text => current.text;
+
+  static _Caption? _description(Part p) {
+    if (p.inside == Level.ccd) {
+      final enabled = ccdParts.where((s) => s.inside == Level.core).length;
+      return _Caption('${p.name} · $enabled cores');
+    }
+    if (p.inside == Level.core) return _Caption('${p.name} · Zen 5');
+    if (p.color == gray) return _Caption('${p.name} · Disabled');
+    if (p == ccdParts.last) return _Caption('${p.name} · Shared');
+    if (p == dies.last) return _Caption('${p.name} · Connectivity');
+    if (p == coreParts.last) return _Caption('${p.name} · Private');
+    return null;
+  }
+
+  void dispose() {
+    normal.dispose();
+    expanded?.dispose();
+    for (final caption in units) {
+      caption.dispose();
+    }
+  }
+
   bool visible = false;
   double left = 0, top = 0;
   double get right => left + text.width;
@@ -70,6 +109,11 @@ class Labels {
     for (int i = 0; i < _tags.length; i++) {
       final tag = _tags[i], p = tag.part;
       if (focus != null && p != focus) continue;
+      tag.current = unit != null && p.repeat > 1
+          ? tag.units[unit]
+          : camera.zoom >= 1.4
+          ? tag.expanded ?? tag.normal
+          : tag.normal;
       final y = mesh is! PackageMesh
           ? mesh.surface
           : p == packageParts.first
@@ -90,7 +134,14 @@ class Labels {
         _point,
         0,
       );
-      final x = _point[0], anchor = _point[1];
+      var x = _point[0], anchor = _point[1];
+      if (camera.zoom >= 1.4 && mesh is SiliconMesh) {
+        // Panning may leave the middle of a long cache bank off screen.
+        // A clamped anchor still has to hit the same visible part below.
+        x = x.clamp(12.0, w - 12);
+        anchor = anchor.clamp(48.0, h - 48);
+      }
+      if (tag.text.width > w - 32) tag.current = tag.normal;
       if (x < 9 ||
           x > w - 9 ||
           anchor < 48 ||
@@ -98,22 +149,33 @@ class Labels {
           tag.text.width > w - 32) {
         continue;
       }
+      if (focus != null &&
+          unit != null &&
+          (x != _point[0] || anchor != _point[1])) {
+        continue;
+      }
       if (mesh.pick(x, anchor) != p.name) continue;
-      final high = anchor <= h / 2;
+      // Keep a centered label on one rail through the idle bob.
+      final high = (anchor - h / 2).abs() < 10
+          ? tag.top <= 10
+          : anchor <= h / 2;
       tag.top = high ? 10 : h - 28;
-      tag.left = (x - tag.text.width / 2).clamp(12.0, w - 12 - tag.text.width);
-      var clear = true;
+      // Reserve each leader's vertical span. Slide adjacent captions
+      // toward free space, falling back to the short name on a busy rail.
+      var left = 12.0, right = w - 12;
       for (int j = 0; j < i; j++) {
         final other = _tags[j];
-        if (other.visible &&
-            other.top == tag.top &&
-            tag.left < other.right + 20 &&
-            other.left < tag.right + 20) {
-          clear = false;
-          break;
+        if (!other.visible || other.top != tag.top) continue;
+        if (x < other.left) {
+          right = math.min(right, other.left - 14);
+        } else {
+          left = math.max(left, other.right + 14);
         }
       }
-      if (!clear) continue;
+      if (x < left - 3 || x > right + 3) continue;
+      if (right - left < tag.text.width) tag.current = tag.normal;
+      if (right - left < tag.text.width) continue;
+      tag.left = (x - tag.text.width / 2).clamp(left, right - tag.text.width);
       tag.visible = true;
       final end = high ? tag.top + 21 : tag.top - 6;
       final cx = tag.left + tag.text.width / 2;
@@ -136,7 +198,7 @@ class Labels {
       canvas.drawCircle(Offset.zero, 3, _ink..style = PaintingStyle.fill);
       canvas.translate(tag.left - x, tag.top - anchor);
       // A zoomed die can extend behind the label rail.
-      canvas.drawRRect(tag.backing, _paper);
+      canvas.drawRRect(tag.current.backing, _paper);
       tag.text.paint(canvas, Offset.zero);
       canvas.restore();
     }
@@ -144,7 +206,7 @@ class Labels {
 
   void dispose() {
     for (final tag in _tags) {
-      tag.text.dispose();
+      tag.dispose();
     }
   }
 }

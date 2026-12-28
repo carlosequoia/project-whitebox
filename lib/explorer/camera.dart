@@ -48,8 +48,10 @@ class OrbitCamera {
     _cx += (parent._cx - _cx) * remaining;
     _cy += (parent._cy - _cy) * remaining;
     _focal += (parent._focal - _focal) * remaining;
-    final sx = widthScale * remaining + progress;
-    final sz = depthScale * remaining + progress;
+    // Equal changes in magnification look more even across a tiny core
+    // and a wide I/O die. Preserve the exact endpoint for the cross-fade.
+    final sx = progress == 0 ? widthScale : exp(log(widthScale) * remaining);
+    final sz = progress == 0 ? depthScale : exp(log(depthScale) * remaining);
     _xx = c * sx;
     _xz = -s * sz;
     _zx = s * sx;

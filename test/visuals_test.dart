@@ -53,6 +53,100 @@ void main() {
     recorder.endRecording().dispose();
   }
 
+  test('signal highlights move only on visible patterned faces', () async {
+    final camera = OrbitCamera()..yaw = 0;
+    Future<Uint8List> pixels(
+      SiliconMesh mesh,
+      double seconds,
+      double pitch,
+    ) async {
+      camera
+        ..pitch = pitch
+        ..prepare(360, 360, 0);
+      mesh.signalTime = seconds;
+      final recorder = ui.PictureRecorder();
+      mesh.draw(ui.Canvas(recorder), camera);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(360, 360);
+      picture.dispose();
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      return bytes!.buffer.asUint8List();
+    }
+
+    final io = SiliconMesh(Level.io, true);
+    addTearDown(io.dispose);
+    final first = await pixels(io, .1, 1.3);
+    expect(await pixels(io, .7, 1.3), isNot(orderedEquals(first)));
+    expect(await pixels(io, .1, 1.3), orderedEquals(first));
+    final underside = await pixels(io, .1, -1.3);
+    expect(await pixels(io, .7, -1.3), orderedEquals(underside));
+    final workloads = SiliconMesh(Level.dies, true, patterned: false);
+    final plain = await pixels(workloads, .1, 1.3);
+    expect(await pixels(workloads, .7, 1.3), orderedEquals(plain));
+  });
+
+  testWidgets(
+    'touch freezes signals and focus easing is independent of frame rate',
+    (tester) async {
+      ExplorerScene start() {
+        final scene = ExplorerScene()..onGameResize(Vector2(390, 480));
+        addTearDown(scene.onDispose);
+        scene.select(packageParts.first);
+        scene.enter();
+        draw(scene, .6);
+        scene.select(dies.first);
+        return scene;
+      }
+
+      final one = start(), many = start();
+      one.touches++;
+      final time = one.mesh.signalTime;
+      draw(one, .2);
+      expect(one.mesh.signalTime, time);
+      one.touches--;
+      draw(one, .23);
+      for (int i = 0; i < 23; i++) {
+        many.update(.01);
+      }
+      expect(one.mesh.signalTime, closeTo(time + .23, 1e-9));
+      expect(one.orbit.zoom, closeTo((1.13 + 1.48) / 2, 1e-9));
+      expect(many.orbit.zoom, closeTo(one.orbit.zoom, 1e-9));
+      expect(many.orbit.panX, closeTo(one.orbit.panX, 1e-9));
+      draw(one, .24);
+      one.move(0, 0, 1.5, true);
+      draw(one, 0);
+      final p = Float32List(2);
+      one.orbit.project(dies.first.x, one.mesh.surface, dies.first.z, p, 0);
+      expect(p[0], closeTo(195, 1));
+      expect(p[1], closeTo(240, 7));
+    },
+  );
+
+  testWidgets(
+    'a zoomed label stays on its rail and preserves the selected unit',
+    (tester) async {
+      final scene = ExplorerScene()..onGameResize(Vector2(390, 480));
+      addTearDown(scene.onDispose);
+      for (final part in [packageParts.first, dies.first, ccdParts.first]) {
+        scene.select(part);
+        scene.enter();
+        draw(scene, .6);
+      }
+      final group = coreParts.firstWhere((p) => p.repeat == 6);
+      scene.select(group, index: 2);
+      draw(scene, .6);
+      const top = ui.Offset(195, 17), bottom = ui.Offset(195, 459);
+      final point = scene.labels.pick(top) == group ? top : bottom;
+      expect(scene.labels.pick(point), group);
+      draw(scene, 2);
+      expect(scene.labels.pick(point), group);
+      scene.tap(point);
+      expect(scene.unit, 2);
+      expect(scene.focusTitle, 'ALU 3 of 6');
+    },
+  );
+
   testWidgets(
     'level flights expand, reverse and yield to manual camera input',
     (tester) async {

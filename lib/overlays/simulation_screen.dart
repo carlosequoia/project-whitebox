@@ -10,13 +10,14 @@ const _ink = Color(0xff112b4b),
     _panel = Color(0xffeef4fc);
 
 class SimulationScreen extends StatefulWidget {
-  const SimulationScreen({super.key});
+  const SimulationScreen({super.key, this.initialCycle = 0});
+  final int initialCycle;
   @override
   State<SimulationScreen> createState() => _SimulationScreenState();
 }
 
 class _SimulationScreenState extends State<SimulationScreen> {
-  final game = SimulationGame();
+  late final game = SimulationGame()..seek(widget.initialCycle.toDouble());
 
   void _experiments() {
     if (game.run.playing) game.toggle();

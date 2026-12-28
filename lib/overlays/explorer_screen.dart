@@ -2,7 +2,9 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/data.dart';
+import '../explorer/lessons.dart';
 import '../explorer/scene.dart';
+import 'lesson_screen.dart';
 import 'orbit_viewport.dart';
 import 'process_sheet.dart';
 import 'simulation_screen.dart';
@@ -22,6 +24,7 @@ class ExplorerScreen extends StatefulWidget {
 
 class _ExplorerScreenState extends State<ExplorerScreen> {
   final scene = ExplorerScene();
+  late final lessons = LessonSession();
   String _crumb(int i) => switch (i) {
     0 => 'Package',
     1 => 'Delidded',
@@ -93,45 +96,59 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          children: [
-            const Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Row(
-                  children: [
-                    Icon(Icons.memory_rounded, color: accent, size: 26),
-                    SizedBox(width: 8),
-                    Text(
-                      'CPU Explorer',
-                      style: TextStyle(
-                        color: accent,
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
+        LayoutBuilder(
+          builder: (context, bounds) => Row(
+            children: [
+              const Icon(Icons.memory_rounded, color: accent, size: 26),
+              const SizedBox(width: 8),
+              Expanded(
+                child: bounds.maxWidth < 400
+                    ? const SizedBox.shrink()
+                    : const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          'CPU Explorer',
+                          style: TextStyle(
+                            color: accent,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+              ),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: bounds.maxWidth - 34),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      TextButton(
+                        onPressed: () => _open(LessonScreen(session: lessons)),
+                        child: const Text('Learn'),
+                      ),
+                      TextButton(
+                        onPressed: () => _open(const WorkloadScreen()),
+                        child: const Text('Workloads'),
+                      ),
+                      TextButton.icon(
+                        onPressed: () => showModalBottomSheet<void>(
+                          context: context,
+                          showDragHandle: true,
+                          isScrollControlled: true,
+                          useSafeArea: true,
+                          backgroundColor: Colors.white,
+                          builder: (_) => const SpecsSheet(),
+                        ),
+                        icon: const Icon(Icons.list_alt_rounded, size: 19),
+                        label: const Text('Specs'),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-            TextButton(
-              onPressed: () => _open(const WorkloadScreen()),
-              child: const Text('Workloads'),
-            ),
-            TextButton.icon(
-              onPressed: () => showModalBottomSheet<void>(
-                context: context,
-                showDragHandle: true,
-                isScrollControlled: true,
-                useSafeArea: true,
-                backgroundColor: Colors.white,
-                builder: (_) => const SpecsSheet(),
-              ),
-              icon: const Icon(Icons.list_alt_rounded, size: 19),
-              label: const Text('Specs'),
-            ),
-          ],
+            ],
+          ),
         ),
         const FittedBox(
           child: Text(

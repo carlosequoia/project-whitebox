@@ -1,0 +1,54 @@
+import 'data.dart';
+
+// Reuse descriptions from the part cards so specifications stay in data.dart.
+final _entries =
+    <String, String>{
+        for (final part in [
+          ...packageParts,
+          ...ioParts,
+          ...coreParts,
+          ccdParts.last,
+        ])
+          part.name: part.description,
+        'ADD': 'Add two numbers. In the first lesson, ADD can use 2 and 3 immediately.',
+        'Branch': 'An instruction that selects where execution continues. BGT takes the branch if the first number is greater than the second.',
+        'Cache coherence': 'Rules that keep copies of a memory location consistent across cores. The simulator invalidates old copies before a write.',
+        'Cache hit': 'The requested line is already in this cache. A miss means the search must continue elsewhere.',
+        'Cache miss': 'The line is absent at this level, so the request continues through the memory hierarchy.',
+        'Cache line': 'A block of neighboring bytes that a cache stores and transfers together.',
+        'CCD': dies.first.description,
+        'Core': 'A processor unit that fetches and executes instructions.',
+        'Cycle': 'One step of the simulator. Model cycles illustrate event order and do not measure hardware latency.',
+        'Data dependency': 'One instruction needs a value produced by another. MUL needs both the load and ADD results.',
+        'Eviction': 'Removing a cached line to make room for another line.',
+        'Flush': 'Discard work that cannot retire, such as instructions from a wrong branch prediction.',
+        'Invalid': 'The core cannot use this cached copy. It must request the line again.',
+        'I/O die': dies.last.description,
+        'LD': 'Load a value from memory or cache into a register.',
+        'LRU': 'Least recently used. When a set is full, this policy evicts the line that went longest without an access.',
+        'Modified': 'In the model, this core holds the only valid copy and RAM may have an older value.',
+        'MUL':
+            'Multiply two numbers. A missing input keeps the multiply waiting.',
+        'Out-of-order execution': 'A core can run a later instruction while an earlier one waits, provided the inputs and execution resources are available.',
+        'RAM': 'Random access memory. In these lessons it supplies data when the modeled caches miss.',
+        'Register': 'A small storage location in a core. The simulator names its registers R1 through R4.',
+        'Retirement': 'The core makes an instruction’s result part of the committed program state. Instructions retire in program order.',
+        'Set': 'A group of cache slots where a line can go. The Cache lab maps even lines to set 0 and odd lines to set 1.',
+        'Shared': 'A valid, clean cache line that other cores may also hold.',
+        'Speculation': 'Starting work before the core knows whether it will need the result. A wrong prediction can cause a flush.',
+        'SUB': 'Subtract the second number from the first.',
+      }.entries.toList()
+      ..sort((a, b) => a.key.toLowerCase().compareTo(b.key.toLowerCase()));
+
+Iterable<MapEntry<String, String>> searchGlossary(String query) {
+  final term = query.trim().toLowerCase();
+  bool matchesTitle(MapEntry<String, String> e) =>
+      e.key.toLowerCase().contains(term);
+  return _entries
+      .where(matchesTitle)
+      .followedBy(
+        _entries.where(
+          (e) => !matchesTitle(e) && e.value.toLowerCase().contains(term),
+        ),
+      );
+}

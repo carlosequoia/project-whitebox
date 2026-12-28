@@ -7,6 +7,10 @@ class OrbitCamera {
   double yaw = -.58, pitch = .77, zoom = 1, panX = 0, panY = 0;
   double _sin = 0, _cos = 1, _up = 0, _forward = 1;
   double _cx = 0, _cy = 0, _focal = 0;
+  // During level navigation the child board occupies a rectangular part
+  // in the parent's world. Fold its transform into the camera once per frame.
+  double _xx = 1, _xz = 0, _zx = 0, _zz = 1, _ys = 1;
+  double _x0 = 0, _y0 = 0, _z0 = 0;
   static const distance = 15.0;
 
   void prepare(double width, double height, double bob) {
@@ -14,27 +18,57 @@ class OrbitCamera {
     _cos = cos(yaw);
     _up = sin(pitch);
     _forward = cos(pitch);
+    _xx = _zz = _cos;
+    _zx = _sin;
+    _xz = -_sin;
+    _ys = 1;
+    _x0 = _y0 = _z0 = 0;
     _cx = width / 2 + panX;
     _cy = height / 2 + panY + bob;
     _focal = min(width, height) * 1.98 * zoom;
   }
 
-  /// Slide the whole projected model from a parent feature into the view.
-  /// Applying this here also transforms the picking geometry and plane.
-  void frameFrom(double x, double y, double progress) {
-    _cx = x + (_cx - x) * progress;
-    _cy = y + (_cy - y) * progress;
-    _focal *= progress;
+  /// At zero, the board fits the selected surface, including its aspect
+  /// ratio and perspective. At one, use the child's ordinary camera.
+  void frameFrom(
+    OrbitCamera parent,
+    double x,
+    double y,
+    double z,
+    double widthScale,
+    double depthScale,
+    double progress,
+  ) {
+    final remaining = 1 - progress;
+    final angle = yaw + ((parent.yaw - yaw + pi) % (2 * pi) - pi) * remaining;
+    final tilt = pitch + (parent.pitch - pitch) * remaining;
+    final c = cos(angle), s = sin(angle);
+    _up = sin(tilt);
+    _forward = cos(tilt);
+    _cx += (parent._cx - _cx) * remaining;
+    _cy += (parent._cy - _cy) * remaining;
+    _focal += (parent._focal - _focal) * remaining;
+    final sx = widthScale * remaining + progress;
+    final sz = depthScale * remaining + progress;
+    _xx = c * sx;
+    _xz = -s * sz;
+    _zx = s * sx;
+    _zz = c * sz;
+    _x0 = (x * c - z * s) * remaining;
+    _y0 = y * remaining;
+    _z0 = (x * s + z * c) * remaining;
+    _ys = progress;
   }
 
   double depth(double x, double y, double z) =>
-      distance - (z * _cos + x * _sin) * _forward - y * _up;
+      distance - (_zx * x + _zz * z + _z0) * _forward - (y * _ys + _y0) * _up;
 
   void project(double x, double y, double z, Float32List out, int offset) {
-    final scale = _focal / depth(x, y, z);
-    out[offset] = _cx + (x * _cos - z * _sin) * scale;
-    out[offset + 1] =
-        _cy + ((z * _cos + x * _sin) * _up - y * _forward) * scale;
+    final forward = _zx * x + _zz * z + _z0;
+    final height = y * _ys + _y0;
+    final scale = _focal / (distance - forward * _forward - height * _up);
+    out[offset] = _cx + (_xx * x + _xz * z + _x0) * scale;
+    out[offset + 1] = _cy + (forward * _up - height * _forward) * scale;
   }
 
   // Fit the full rotated board into the available space around the panned
@@ -60,25 +94,26 @@ class OrbitCamera {
     return fit;
   }
 
-  double get eyeHeight => distance * _up;
+  double get eyeHeight => (distance * _up - _y0) / max(_ys, .000001);
 
   /// Homography from a local X/Z plane into the same perspective as project().
   final _plane = Float64List(16);
 
   /// Returns the scale in screen pixels per world unit at the plane center.
   double onPlane(Canvas canvas, double y) {
-    final d = distance - y * _up;
-    final px = -_sin * _forward / d, pz = -_cos * _forward / d;
+    final height = y * _ys + _y0;
+    final d = distance - _z0 * _forward - height * _up;
+    final px = -_zx * _forward / d, pz = -_zz * _forward / d;
     final f = _focal / d;
-    _plane[0] = _cos * f + _cx * px;
-    _plane[1] = _sin * _up * f + _cy * px;
+    _plane[0] = _xx * f + _cx * px;
+    _plane[1] = _zx * _up * f + _cy * px;
     _plane[3] = px;
-    _plane[4] = -_sin * f + _cx * pz;
-    _plane[5] = _cos * _up * f + _cy * pz;
+    _plane[4] = _xz * f + _cx * pz;
+    _plane[5] = _zz * _up * f + _cy * pz;
     _plane[7] = pz;
     _plane[10] = 1;
-    _plane[12] = _cx;
-    _plane[13] = _cy - y * _forward * f;
+    _plane[12] = _cx + _x0 * f;
+    _plane[13] = _cy + (_z0 * _up - height * _forward) * f;
     _plane[15] = 1;
     canvas.transform(_plane);
     return f;

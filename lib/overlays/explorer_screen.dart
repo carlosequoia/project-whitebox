@@ -422,7 +422,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
               if (part != null)
                 IconButton(
                   tooltip: 'Close',
-                  onPressed: scene.reset,
+                  onPressed: scene.back,
                   icon: const Icon(Icons.close, size: 18),
                 ),
             ],

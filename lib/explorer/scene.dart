@@ -25,6 +25,10 @@ class ExplorerScene extends Game {
   bool spinning = true;
   final changed = ValueNotifier(0);
   final trail = <Part>[];
+  // Capture the overview before the first focus zoom, not the zoomed pose
+  // visible when Explore is pressed. Switching selections keeps that overview.
+  final _parents = <({Part anchor, _View view})>[];
+  _View? _overview;
   Level get level => trail.isEmpty ? Level.package : trail.last.inside!;
   static final _layers = [packageParts[0], ...dies, packageParts[1]];
   bool expanded = false;
@@ -67,6 +71,7 @@ class ExplorerScene extends Game {
   void toggleLayers() {
     if (flow != null) return;
     _flight = null;
+    _overview = null;
     _setLayers(!expanded);
     _focus(null);
     spinning = false;
@@ -150,17 +155,22 @@ class ExplorerScene extends Game {
         return;
       }
     }
-    reset();
+    if (selected != null) {
+      back();
+    } else {
+      reset();
+    }
   }
 
   void select(Part part, {int? index}) {
     _flight = null;
     if (expanded && level == Level.package && dies.contains(part)) {
+      _parents.add((anchor: part, view: _View(this)));
       trail.add(packageParts.first);
       _loadLevel(part);
-    } else if (expanded) {
-      _setLayers(false);
     }
+    _overview ??= _View(this);
+    if (expanded) _setLayers(false);
     _focus(part, index);
     spinning = false;
     _targetPitch = part == packageParts.last ? -1.12 : 1.15;
@@ -193,6 +203,7 @@ class ExplorerScene extends Game {
   void enter() {
     final part = selected;
     if (part == null || part.inside == null) return;
+    _parents.add((anchor: part, view: _overview ?? _View(this)));
     trail.add(part);
     _loadLevel(part);
   }
@@ -202,32 +213,59 @@ class ExplorerScene extends Game {
       showFlow(false);
       return;
     }
-    if (selected != null) {
-      reset();
+    final previous = _overview;
+    if (previous != null) {
+      _flight = null;
+      _overview = null;
+      _focus(null);
+      if (expanded != previous.expanded) _setLayers(previous.expanded);
+      _targetX = previous.x;
+      _targetY = previous.y;
+      _targetZoom = previous.zoom;
+      _targetPitch = previous.pitch;
+      _targetYaw = previous.yaw;
+      spinning = previous.spinning;
+      _remaining = .46;
+      changed.value++;
       return;
     }
-    if (trail.isNotEmpty) goTo(trail.length - 1);
+    if (trail.isNotEmpty) _returnTo(trail.length - 1);
   }
 
   void goTo(int index) {
     if (index == trail.length) {
-      reset();
+      if (selected != null) {
+        back();
+      } else {
+        reset();
+      }
       return;
     }
-    final anchor = trail[index];
-    trail.removeRange(index, trail.length);
-    _loadLevel(anchor, reverse: true);
+    // The explicit Package breadcrumb still reassembles the lid. Back
+    // retraces a shortcut through a die in the exploded package.
+    _returnTo(index, assemble: index == 0 && _parents.first.view.expanded);
   }
 
-  void _loadLevel(Part anchor, {bool reverse = false}) {
+  void _returnTo(int index, {bool assemble = false}) {
+    final parent = _parents[index];
+    trail.removeRange(index, trail.length);
+    _parents.removeRange(index, _parents.length);
+    _loadLevel(
+      assemble ? packageParts.first : parent.anchor,
+      reverse: true,
+      restore: assemble ? null : parent.view,
+    );
+  }
+
+  void _loadLevel(Part anchor, {bool reverse = false, _View? restore}) {
     final outgoing = _LevelFlight(mesh, orbit, anchor, reverse);
-    expanded = false;
-    _spread = 0;
+    mesh = modelFor(level);
+    expanded = restore?.expanded ?? false;
     labels.dispose();
     labels = Labels(parts);
-    mesh = modelFor(level);
-    reset();
+    _resetPose(restore);
     _flight = outgoing;
+    changed.value++;
   }
 
   @override
@@ -244,10 +282,27 @@ class ExplorerScene extends Game {
   void reset() {
     _flight = null;
     if (expanded) _setLayers(false);
-    _spread = 0;
-    mesh.spread = 0;
-    orbit.reset();
+    _resetPose(null);
+    changed.value++;
+  }
+
+  void _resetPose(_View? restore) {
+    _overview = null;
+    _remaining = 0;
     _focus(null);
+    _spread = expanded ? 1 : 0;
+    mesh.spread = _spread;
+    if (restore != null) {
+      orbit
+        ..zoom = restore.zoom
+        ..yaw = restore.yaw
+        ..pitch = restore.pitch
+        ..panX = restore.x
+        ..panY = restore.y;
+      spinning = restore.spinning;
+      return;
+    }
+    orbit.reset();
     spinning = level == Level.package;
     if (!spinning) {
       orbit.zoom = 1.13;
@@ -260,9 +315,7 @@ class ExplorerScene extends Game {
       orbit.pitch = 1.41;
       orbit.zoom = .90;
     }
-    _remaining = 0;
     if (flow != null) _followStep();
-    changed.value++;
   }
 
   void move(double dx, double dy, double factor, bool pan) {
@@ -297,7 +350,7 @@ class ExplorerScene extends Game {
     _time += dt;
     final flight = _flight;
     if (flight != null && flight.advance(dt)) _flight = null;
-    if (spinning) orbit.yaw += dt * .085;
+    if (spinning && flight == null && _remaining == 0) orbit.yaw += dt * .085;
     final target = expanded ? 1.0 : 0.0;
     if (_spread != target) {
       _spread = (_spread + (expanded ? 1 : -1) * dt / .65).clamp(0.0, 1.0);
@@ -367,6 +420,19 @@ class ExplorerScene extends Game {
   }
 }
 
+class _View {
+  _View(ExplorerScene scene)
+    : zoom = scene.orbit.zoom,
+      yaw = scene.orbit.yaw,
+      pitch = scene.orbit.pitch,
+      x = scene.orbit.panX,
+      y = scene.orbit.panY,
+      expanded = scene.expanded,
+      spinning = scene.spinning;
+  final double zoom, yaw, pitch, x, y;
+  final bool expanded, spinning;
+}
+
 /// Keep the departing pose while a child opens from its parent's projected
 /// footprint. Reversing the same motion makes Back land on the original site.
 class _LevelFlight {
@@ -382,7 +448,7 @@ class _LevelFlight {
   final Part anchor;
   final bool reverse;
   final saved = OrbitCamera();
-  final _xy = Float32List(2);
+  final _fade = Paint();
   double _elapsed = 0;
   static final _wash = List.generate(
     101,
@@ -408,17 +474,37 @@ class _LevelFlight {
     final child = reverse ? previous : current;
     final inner = reverse ? saved : orbit;
     final u = reverse ? 1 - _elapsed : _elapsed;
-    final t = u * u * (3 - 2 * u);
+    // Reserve the last 72 ms of a return for swapping detail at exactly
+    // the preview size. Blending while moving would show two sets of edges.
+    const handoff = .15;
+    final motion = max(0.0, (u - handoff) / (1 - handoff));
+    final t = motion * motion * (3 - 2 * motion);
     parent.draw(canvas, outer);
     canvas.drawColor(_wash[(100 * t).round()], BlendMode.srcOver);
-    if (t < .001) return;
+    if (u <= 0) return;
     final y = parent is PackageMesh
         ? (anchor == packageParts.first
               ? .47 + parent.lidLift
               : .194 + parent.dieLift)
         : parent.surface;
-    outer.project(anchor.x, y, anchor.z, _xy, 0);
-    inner.frameFrom(_xy[0], _xy[1], t);
+    inner.frameFrom(
+      outer,
+      anchor.x,
+      y,
+      anchor.z,
+      anchor.width / SiliconMesh.boardSize,
+      anchor.depth / SiliconMesh.boardSize,
+      t,
+    );
+    // Dissolve the rim and fine routing into the matching preview only
+    // during the handoff. Keep the board at its full footprint throughout.
+    final blending = u < handoff;
+    if (blending) {
+      final fade = u / handoff;
+      final alpha = fade * fade * (3 - 2 * fade);
+      canvas.saveLayer(null, _fade..color = _wash[(alpha * 100).round()]);
+    }
     child.draw(canvas, inner);
+    if (blending) canvas.restore();
   }
 }

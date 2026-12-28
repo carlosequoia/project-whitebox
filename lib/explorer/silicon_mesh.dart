@@ -3,6 +3,7 @@ part of 'meshes.dart';
 /// The patterned interconnect, silicon and base separate along the local Y
 /// axis. All footprints use the same part coordinates, including hit tests.
 class SiliconMesh extends Mesh {
+  static const boardSize = 4.5;
   SiliconMesh(this.level, this.hasBoard, {this.patterned = true}) {
     if (hasBoard) {
       _base.box(
@@ -10,9 +11,9 @@ class SiliconMesh extends Mesh {
         0,
         -.14,
         0,
-        4.5,
+        boardSize,
         .25,
-        4.5,
+        boardSize,
         level == Level.dies ? 0x197568 : 0x192f49,
         0,
       );
@@ -129,7 +130,7 @@ class SiliconMesh extends Mesh {
   final _inlays = <Color, Path>{};
   late final _inks = _inlays.keys.toList(growable: false);
   void _preview(Part die, Rect r) {
-    final sx = r.width / 4.35, sz = r.height / 4.25;
+    final sx = r.width / boardSize, sz = r.height / boardSize;
     for (final block in partsFor(die.inside!)) {
       final area = Rect.fromCenter(
         center: Offset(die.x + block.x * sx, die.z + block.z * sz),

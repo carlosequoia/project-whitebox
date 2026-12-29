@@ -35,7 +35,7 @@ class _Tag {
       expanded = _description(part),
       units = [
         for (int i = 0; part.repeat > 1 && i < part.repeat; i++)
-          _Caption('${part.repeat == 6 ? "ALU" : "AGU"} ${i + 1}'),
+          _Caption(part.unitName(i)),
       ];
   final Part part;
   final _Caption normal;

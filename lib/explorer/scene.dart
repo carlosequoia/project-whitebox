@@ -108,8 +108,7 @@ class ExplorerScene extends Game {
   String? get focusTitle {
     final part = selected;
     if (part == null || unit == null) return part?.name;
-    final kind = part.repeat == 6 ? 'ALU' : 'AGU';
-    return '$kind ${unit! + 1} of ${part.repeat}';
+    return '${part.unitName(unit!)} of ${part.repeat}';
   }
 
   void _focus(Part? part, [int? index]) {

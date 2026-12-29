@@ -70,11 +70,15 @@ class Part {
     this.color, {
     this.inside,
     this.repeat = 1,
-  });
+    this.unitLabel,
+  }) : assert(repeat == 1 || unitLabel != null);
   final String name, description;
   final double x, z, width, depth;
   final int color, repeat;
   final Level? inside;
+  final String? unitLabel;
+
+  String unitName(int index) => '${unitLabel!} ${index + 1}';
 }
 
 const blue = 0x5388ee,
@@ -262,6 +266,7 @@ const coreParts = [
     .69,
     amber,
     repeat: 6,
+    unitLabel: 'ALU',
   ),
   Part(
     '4 AGUs',
@@ -272,6 +277,7 @@ const coreParts = [
     .69,
     amber,
     repeat: 4,
+    unitLabel: 'AGU',
   ),
   Part(
     '512-bit FPU',

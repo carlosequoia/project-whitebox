@@ -8,6 +8,7 @@ import '../explorer/workload.dart';
 import 'instruction_screen.dart';
 import 'lesson_screen.dart';
 import 'orbit_viewport.dart';
+import 'part_sheet.dart';
 import 'process_sheet.dart';
 import 'simulation_screen.dart';
 import 'smt_screen.dart';
@@ -131,6 +132,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
         start--;
         width += more;
       }
+      final short = start == last && bounds.maxWidth < 140;
       return Row(
         children: [
           if (start > 0)
@@ -160,7 +162,15 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text(
-                          _crumb(i),
+                          short
+                              ? switch (scene.level) {
+                                  Level.core => 'Core',
+                                  Level.dies => 'Dies',
+                                  Level.io => 'I/O',
+                                  _ => _crumb(i),
+                                }
+                              : _crumb(i),
+                          semanticsLabel: _crumb(i),
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
                             color: i == last ? accent : muted,
@@ -177,6 +187,42 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       );
     },
   );
+
+  Future<void> _choosePart() async {
+    scene.pauseEngine();
+    try {
+      final choice = await showModalBottomSheet<PartChoice>(
+        context: context,
+        useSafeArea: true,
+        isScrollControlled: true,
+        showDragHandle: true,
+        backgroundColor: Colors.white,
+        constraints: const BoxConstraints(maxWidth: 560),
+        builder: (_) => PartSheet(
+          title: scene.expanded ? 'Exploded view' : _crumb(scene.trail.length),
+          parts: scene.parts,
+          selected: scene.selected,
+          unit: scene.unit,
+        ),
+      );
+      if (mounted && choice != null) {
+        scene.select(choice.part, index: choice.unit);
+      }
+    } finally {
+      if (mounted) scene.resumeEngine();
+    }
+  }
+
+  bool get _compactFlow =>
+      MediaQuery.sizeOf(context).height < 650 ||
+      MediaQuery.textScalerOf(context).scale(14) > 18;
+
+  bool get _compactLayers {
+    if (MediaQuery.textScalerOf(context).scale(14) > 18) return true;
+    if (!widget.refined) return false;
+    final width = MediaQuery.sizeOf(context).width;
+    return (_inside && width < 410) || (scene.expanded && width < 360);
+  }
 
   Widget _header() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 18),
@@ -325,7 +371,27 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   onPressed: _return,
                   icon: const Icon(Icons.arrow_back, size: 18),
                 ),
-              if (scene.flow != null)
+              if (scene.flow != null && _compactFlow) ...[
+                Expanded(
+                  child: FittedBox(
+                    alignment: Alignment.centerLeft,
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      stages[scene.flow!.step].$1,
+                      style: const TextStyle(
+                        fontSize: 18,
+                        color: accent,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Details',
+                  icon: const Icon(Icons.info_outline),
+                  onPressed: _inspect,
+                ),
+              ] else if (scene.flow != null)
                 const Expanded(
                   child: Text(
                     'Cache miss',
@@ -337,9 +403,16 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 )
               else
                 Expanded(child: _breadcrumbs()),
-              if (scene.flow == null &&
-                  scene.trace == null &&
-                  MediaQuery.textScalerOf(context).scale(14) > 18)
+              if (widget.refined && scene.flow == null && scene.trace == null)
+                IconButton(
+                  tooltip: 'Choose a part',
+                  onPressed: _choosePart,
+                  icon: const Icon(
+                    Icons.format_list_bulleted_rounded,
+                    color: ink,
+                  ),
+                ),
+              if (scene.flow == null && scene.trace == null && _compactLayers)
                 IconButton(
                   tooltip: scene.expanded ? 'Assemble' : 'Layers',
                   onPressed: scene.toggleLayers,
@@ -455,9 +528,10 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
   Widget _playback() {
     final flow = scene.flow!;
     final stage = stages[flow.step];
+    final compact = _compactFlow;
     return Container(
-      margin: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      margin: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       decoration: BoxDecoration(
         color: panel,
         borderRadius: BorderRadius.circular(20),
@@ -466,55 +540,56 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    stage.$1,
-                    style: const TextStyle(
-                      fontSize: 19,
-                      fontWeight: FontWeight.bold,
-                      color: ink,
-                    ),
-                  ),
-                ),
-              ),
-              TextButton(
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                onPressed: _inspect,
-                child: const Text('Details'),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '${flow.step + 1} / ${stages.length}',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: accent,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 6),
           Flexible(
             child: SingleChildScrollView(
               key: ValueKey(flow.step),
-              child: Text(
-                stage.$2,
-                style: const TextStyle(
-                  fontFamily: 'Roboto',
-                  fontSize: 14,
-                  height: 1.35,
-                  color: muted,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!compact)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            stage.$1,
+                            style: const TextStyle(
+                              fontSize: 19,
+                              fontWeight: FontWeight.bold,
+                              color: ink,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: _inspect,
+                          child: const Text('Details'),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          '${flow.step + 1} / ${stages.length}',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: accent,
+                          ),
+                        ),
+                      ],
+                    ),
+                  Text(
+                    stage.$2,
+                    style: const TextStyle(
+                      fontFamily: 'Roboto',
+                      fontSize: 14,
+                      height: 1.35,
+                      color: muted,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Row(
@@ -536,6 +611,13 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                     '${flow.speed == .5 ? '0.5' : flow.speed.toInt()}×',
                   ),
                 ),
+                if (compact)
+                  Text(
+                    '${flow.step + 1}/${stages.length}',
+                    semanticsLabel:
+                        'Stage ${flow.step + 1} of ${stages.length}',
+                    style: const TextStyle(color: muted, fontSize: 13),
+                  ),
               ],
             ),
           ),

@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/data.dart';
+import '../explorer/challenges.dart';
 import '../explorer/lessons.dart';
 import '../explorer/scene.dart';
 import 'lesson_screen.dart';
@@ -34,6 +35,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
   }
 
   late final lessons = LessonSession();
+  late final challenges = ChallengeSession();
   bool _lighting = false;
 
   Widget _lightControls() => SizedBox(
@@ -174,8 +176,12 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                     child: Row(
                       children: [
                         TextButton(
-                          onPressed: () =>
-                              _open(LessonScreen(session: lessons)),
+                          onPressed: () => _open(
+                            LessonScreen(
+                              session: lessons,
+                              challenges: widget.refined ? challenges : null,
+                            ),
+                          ),
                           child: const Text('Learn'),
                         ),
                         if (widget.refined)

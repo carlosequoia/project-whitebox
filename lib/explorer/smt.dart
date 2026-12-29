@@ -62,13 +62,23 @@ class Issue {
 typedef ThreadStep = ({Issue a, Issue b});
 
 class ThreadRun {
-  ThreadRun(this.pairing, this.placement) {
-    final b = pairing.second;
+  ThreadRun(this.pairing, this.placement)
+    : steps = schedule(
+        List.filled(work, Slot.integer),
+        pairing.second,
+        placement,
+      );
+
+  static List<ThreadStep> schedule(
+    List<Slot> a,
+    List<Slot> b,
+    Placement placement,
+  ) {
     var nextA = 0, nextB = 0;
     var priorityA = true;
     final log = <ThreadStep>[];
-    while (nextA < work || nextB < b.length) {
-      final ra = nextA < work ? Slot.integer : null;
+    while (nextA < a.length || nextB < b.length) {
+      final ra = nextA < a.length ? a[nextA] : null;
       final rb =
           nextB == b.length || (placement == Placement.serial && ra != null)
           ? null
@@ -83,12 +93,13 @@ class ThreadRun {
       if (conflict) priorityA = !priorityA;
       log.add(row);
     }
-    steps = List.unmodifiable(log);
+    return List.unmodifiable(log);
   }
+
   static const work = 6;
   final Pairing pairing;
   final Placement placement;
-  late final List<ThreadStep> steps;
+  final List<ThreadStep> steps;
   int get waits =>
       steps.where((step) => step.a.waiting || step.b.waiting).length;
   int get overlap =>

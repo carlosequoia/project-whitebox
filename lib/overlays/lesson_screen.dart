@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/glossary.dart';
+import '../explorer/challenges.dart';
+import 'challenge_screen.dart';
 import '../explorer/lessons.dart';
 import 'simulation_screen.dart';
 
@@ -24,8 +26,9 @@ const _title = TextStyle(
 );
 
 class LessonScreen extends StatefulWidget {
-  const LessonScreen({super.key, required this.session});
+  const LessonScreen({super.key, required this.session, this.challenges});
   final LessonSession session;
+  final ChallengeSession? challenges;
 
   @override
   State<LessonScreen> createState() => _LessonScreenState();
@@ -466,6 +469,16 @@ class _LessonScreenState extends State<LessonScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (widget.challenges case final challenges?)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 14),
+                            child: OutlinedButton.icon(
+                              icon: const Icon(Icons.emoji_events_outlined),
+                              label: const Text('Optimization challenges'),
+                              onPressed: () =>
+                                  _open(ChallengeScreen(session: challenges)),
+                            ),
+                          ),
                         if (summary)
                           _results()
                         else ...[

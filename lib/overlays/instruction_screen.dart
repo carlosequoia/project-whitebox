@@ -77,7 +77,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    '${plan.ticks} ticks · ${plan.utilization}% used',
+                    '${plan.ticks} ticks · ${plan.utilization}% issued',
                     style: TextStyle(
                       color: active ? Colors.white : _muted,
                       fontSize: 12,
@@ -454,11 +454,11 @@ class _Comparison extends StatelessWidget {
             ),
             _line('Strategy', a.mode.label, b.mode.label, selected: true),
             _line('Ticks', '${a.ticks}', '${b.ticks}'),
-            _line('Used', '${a.utilization}%', '${b.utilization}%'),
+            _line('Slots used', '${a.utilization}%', '${b.utilization}%'),
             _line('Unused', '${a.unused}', '${b.unused}'),
             _line('Result', '${a.result}', '${b.result}'),
             const Text(
-              'Each row shows which operation starts. An unused slot can coincide with work already in progress. Timing rules are illustrative.',
+              'The model offers one issue slot per tick. The percentage counts ticks when an operation starts. An unused slot can coincide with work already in progress. Timing rules are illustrative.',
               style: _body,
             ),
             _line('Tick', a.mode.label, b.mode.label, selected: true),

@@ -11,13 +11,51 @@ const specs = <String, String>{
   'Max temperature': '95 °C',
   'Socket': 'AM5',
   'Memory': 'Up to DDR5-5600',
-  'Expansion': 'PCIe 5.0 (28 lanes total)',
+  'Expansion': 'PCIe 5.0',
   'Compute dies': 'TSMC 4 nm',
   'I/O die': 'TSMC 6 nm',
   'Integrated GPU': 'Radeon Graphics',
-  'Launch': 'August 2024',
-  'Launch price': r'$499',
+  'Launch': 'August 15, 2024',
+  'US launch price': r'$499',
 };
+
+const specNotes = <String, String>{
+  'Compute': 'Two compute dies (CCDs) each have six enabled cores. Each core supports two hardware threads.',
+  'Boost clock': 'A single core can reach this peak in a short burst. The workload and cooling affect the clock speed.',
+  'L1 cache':
+      'Each of the 12 cores has 32 KB for instructions and 48 KB for data.',
+  'L2 cache': 'Each core has 1 MB of private L2 for instructions and data.',
+  'L3 cache':
+      'Each CCD has its own 32 MB pool shared by its six enabled cores.',
+  'TDP': 'Default thermal design power. The heat map shows simulated activity and has no watt or temperature scale.',
+  'Max temperature':
+      'Maximum operating temperature at the chip junction (Tjmax).',
+  'Memory': 'AMD rates two modules at DDR5-5600 and four at DDR5-3600. These ratings apply to both single-rank and dual-rank modules.',
+  'Expansion': '28 native PCIe lanes in total, 24 usable.',
+};
+
+const specSources = [
+  (
+    'AMD · Ryzen 9 9900X specifications',
+    'Clocks, totals, thermal ratings, memory, PCIe and launch date',
+    'https://www.amd.com/en/products/processors/desktops/ryzen/9000-series/amd-ryzen-9-9900x.html',
+  ),
+  (
+    'AMD · Zen core architecture',
+    'Maximum boost definition (GD-150)',
+    'https://www.amd.com/en/technologies/zen-core.html',
+  ),
+  (
+    'AMD · Zen 5 architecture slides',
+    'Core resources and cache layout. PDF hosted by Igor’s Lab.',
+    'https://www.igorslab.de/wp-content/uploads/2024/08/Zen-5-Architecture.pdf',
+  ),
+  (
+    'PC Gamer · Ryzen 9 9900X review',
+    'Enabled cores per CCD and US launch price',
+    'https://www.pcgamer.com/hardware/processors/amd-ryzen-9-9900x-review/',
+  ),
+];
 
 enum Level { package, dies, ccd, io, core }
 
@@ -237,7 +275,7 @@ const coreParts = [
   ),
   Part(
     '512-bit FPU',
-    'Executes floating-point and vector operations.',
+    'Executes floating-point and vector operations. The 512-bit data path supports AVX-512 instructions. Shorter vectors also use this unit.',
     -1.37,
     1.11,
     1.26,

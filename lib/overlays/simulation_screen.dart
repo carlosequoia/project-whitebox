@@ -346,6 +346,11 @@ class _Guide extends StatelessWidget {
             'Try a prediction',
             style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
           ),
+          const SizedBox(height: 8),
+          const Text(
+            'The example uses pseudocode. LD means load, BGT means branch if greater than, and R1–R4 are example registers. Zen 5 runs x86-64 instructions.',
+            style: TextStyle(fontFamily: 'Roboto', height: 1.45, color: _ink),
+          ),
           for (final entry in const [
             (
               '1  Change the load',

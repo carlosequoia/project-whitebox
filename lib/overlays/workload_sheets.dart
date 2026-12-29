@@ -65,7 +65,7 @@ class WorkloadGuide extends StatelessWidget {
       ),
     ...const [
       Text(
-        'The down arrow counts requests to the I/O die in amber. The up arrow counts returning data in mint. I/O counts requests being serviced. A memory load probes L1, L2 and L3, crosses the link and fills the caches on return.',
+        'The amber down arrow counts requests to the I/O die. The mint up arrow counts replies. I/O counts requests being serviced. After misses in L1, L2 and L3, data from RAM can pass through the L3 interface without filling L3.',
         style: _body,
       ),
       Text('Simulated heat', style: _heading),
@@ -75,7 +75,7 @@ class WorkloadGuide extends StatelessWidget {
       ),
       Text('Cache map', style: _heading),
       Text(
-        'The two halves of each site count touches to L1 and L2 over the last four ticks. The six L3 bars on each die count touches by core in number order. A lookup or fill counts once. Gold means four or more touches.',
+        'The two halves of each site count L1 and L2 touches over four ticks. The six L3 bars on each die show traffic by core in number order. A lookup counts once at each level it checks. A return from RAM adds one touch at all three levels. Gold means four or more touches.',
         style: _body,
       ),
     ],

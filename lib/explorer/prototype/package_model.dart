@@ -1,0 +1,187 @@
+import 'dart:convert';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:vector_math/vector_math_64.dart';
+
+import '../camera.dart';
+import '../data.dart';
+
+Vector3 _xyz(List<dynamic> v) => Vector3(
+  (v[0] as num).toDouble(),
+  (v[1] as num).toDouble(),
+  (v[2] as num).toDouble(),
+);
+
+class PackageInstance {
+  PackageInstance(this.name, this.material, this.center, this.radius);
+  final String name;
+  final int material;
+  final Vector3 center, radius;
+  double get top => center.y + radius.y;
+  double get outer => center.x + radius.x;
+}
+
+/// A deliberately small GLB profile for the package model. Shared indexed
+/// unit boxes, axis-aligned positive scales, linear PBR colors, no extensions.
+/// Rendering uses exact slab intersections in place of triangle traversal.
+class PackageModel {
+  PackageModel._(this.parts, this.materials, this.byteLength);
+
+  final Map<String, PackageInstance> parts;
+  final List<double> materials;
+  final int byteLength;
+
+  factory PackageModel.decode(ByteData bytes) {
+    int word(int offset) => bytes.getUint32(offset, Endian.little);
+    if (bytes.lengthInBytes < 28 ||
+        word(0) != 0x46546c67 ||
+        word(4) != 2 ||
+        word(8) != bytes.lengthInBytes ||
+        word(16) != 0x4e4f534a) {
+      throw const FormatException('Expected a GLB 2.0 package');
+    }
+    final end = 20 + word(12);
+    if (end + 8 > bytes.lengthInBytes ||
+        word(end + 4) != 0x004e4942 ||
+        end + 8 + word(end) != bytes.lengthInBytes) {
+      throw const FormatException('Invalid binary chunk');
+    }
+    final doc = jsonDecode(
+      utf8.decode(Uint8List.sublistView(bytes, 20, end)),
+    ) as Map<String, dynamic>;
+    final positions = doc['accessors'][0];
+    if (positions['componentType'] != 5126 ||
+        positions['count'] != 8 ||
+        positions['type'] != 'VEC3') {
+      throw const FormatException('Expected a shared unit box');
+    }
+    final data =
+        end +
+        8 +
+        (doc['bufferViews'][positions['bufferView']]['byteOffset'] as int? ??
+            0);
+    for (int i = 0; i < 24; i++) {
+      final component = bytes.getFloat32(data + i * 4, Endian.little);
+      if (component != (((i ~/ 3) >> (i % 3)) & 1) - .5) {
+        throw const FormatException('Unsupported box geometry');
+      }
+    }
+    final parts = <String, PackageInstance>{};
+    for (final node in doc['nodes']) {
+      final primitive = doc['meshes'][node['mesh']]['primitives'][0];
+      final radius = _xyz(node['scale'])..scale(.5);
+      if (node['rotation'] != null ||
+          node['matrix'] != null ||
+          primitive['attributes']['POSITION'] != 0 ||
+          radius.x <= 0 ||
+          radius.y <= 0 ||
+          radius.z <= 0) {
+        throw const FormatException('Unsupported package instance');
+      }
+      final name = node['name'] as String;
+      parts[name] = PackageInstance(
+        name,
+        primitive['material'],
+        _xyz(node['translation']),
+        radius,
+      );
+    }
+    final colors = <double>[];
+    for (final m in doc['materials']) {
+      final pbr = m['pbrMetallicRoughness'];
+      colors.addAll(_xyz(pbr['baseColorFactor']).storage);
+      colors.add((pbr['roughnessFactor'] as num).toDouble());
+    }
+    if (colors.length != 16 ||
+        parts.length != 41 ||
+        ![
+          'Board',
+          'Lid',
+          'Tab X 1',
+          'Corner 1 1',
+          'Cap X 1 1 0',
+          'Cap X 1 1 1',
+          for (final p in dies) p.name,
+        ].every(parts.containsKey)) {
+      throw const FormatException('Incomplete CPU package');
+    }
+    return PackageModel._(parts, colors, bytes.lengthInBytes);
+  }
+
+  /// Flatten the repeated instances into the symmetric shape parameters
+  /// consumed by package.frag. Pose and camera vary separately each frame.
+  List<double> get uniforms {
+    final plate = parts['Lid']!,
+        edge = parts['Tab X 1']!,
+        corner = parts['Corner 1 1']!;
+    final board = parts['Board']!, cap = parts['Cap X 1 1 0']!;
+    final chips = [for (final p in dies) parts[p.name]!];
+    return [
+      plate.radius.x,
+      edge.radius.z,
+      corner.center.x - corner.radius.x,
+      edge.outer,
+      plate.top,
+      plate.center.y - plate.radius.y,
+      board.radius.x,
+      board.radius.y * 2,
+      for (final d in chips) ...[
+        d.center.x,
+        d.center.z,
+        d.radius.x,
+        d.radius.z,
+      ],
+      cap.center.x,
+      cap.center.z,
+      parts['Cap X 1 1 1']!.center.z - cap.center.z,
+      cap.top,
+      cap.radius.x,
+      cap.radius.z,
+      chips.first.top,
+      0,
+      ...materials,
+    ];
+  }
+
+  String? hit(
+    OrbitCamera orbit,
+    double u,
+    double v,
+    double lid,
+    double board,
+    double die,
+  ) {
+    final c = math.cos(orbit.yaw), s = math.sin(orbit.yaw);
+    final up = math.sin(orbit.pitch), f = math.cos(orbit.pitch);
+    final forward = Vector3(s * f, up, c * f);
+    final ray = Ray.originDirection(
+      forward * OrbitCamera.distance,
+      Vector3(c * u + s * up * v, -f * v, -s * u + c * up * v) - forward,
+    );
+    var best = double.infinity;
+    PackageInstance? hit;
+    for (final part in parts.values) {
+      final center = part.center.clone();
+      center.y += switch (part.material) {
+        0 => lid,
+        2 => die,
+        _ => board,
+      };
+      final distance = ray.intersectsWithAabb3(
+        Aabb3.centerAndHalfExtents(center, part.radius),
+      );
+      if (distance != null && distance >= 0 && distance < best) {
+        best = distance;
+        hit = part;
+      }
+    }
+    return switch (hit?.material) {
+      0 => packageParts.first.name,
+      1 => orbit.pitch < 0 ? 'AM5 contact field' : packageParts[1].name,
+      2 => hit!.name,
+      3 => 'Capacitor',
+      _ => null,
+    };
+  }
+}

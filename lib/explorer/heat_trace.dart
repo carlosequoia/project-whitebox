@@ -33,6 +33,18 @@ class HeatTrace {
       _store(t, fabric, (frame.reads + frame.returns) / 6);
       _store(t, controller, frame.io / 8);
     }
+    // Start live playback at the steady state of a repeating workload.
+    // A seek across the loop boundary then has the same heat as playback.
+    if (run.paired) {
+      final retained = pow(.76, _last + 1);
+      for (int zone = 0; zone < _stride; zone++) {
+        var carry = at(_last, zone) / (1 - retained);
+        for (int t = 0; t <= _last; t++) {
+          carry *= .76;
+          _samples[t * _stride + zone] += carry;
+        }
+      }
+    }
   }
 
   void _store(int tick, int zone, double input) {
@@ -46,8 +58,9 @@ class HeatTrace {
   double sample(WorkloadClock clock, int zone) {
     final tick = clock.index;
     final now = at(tick, zone);
-    if (tick == _last) return now;
-    return now + (at(tick + 1, zone) - now) * (clock.position - tick);
+    if (tick == _last && !clock.run.paired) return now;
+    final next = tick == _last ? 0 : tick + 1;
+    return now + (at(next, zone) - now) * (clock.position - tick);
   }
 
   String band(int tick, int zone) {

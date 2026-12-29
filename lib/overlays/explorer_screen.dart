@@ -587,6 +587,13 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
               ),
               if (widget.refined &&
                   part == null &&
+                  scene.level == Level.package)
+                TextButton(
+                  onPressed: () => _open(const WorkloadScreen(live: true)),
+                  child: const Text('Live'),
+                ),
+              if (widget.refined &&
+                  part == null &&
                   !scene.expanded &&
                   scene.level != Level.io)
                 TextButton.icon(

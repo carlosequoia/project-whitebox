@@ -11,14 +11,15 @@ const _ink = Color(0xff122442),
     _panel = Color(0xfff1f6fd);
 
 class WorkloadScreen extends StatefulWidget {
-  const WorkloadScreen({super.key});
+  const WorkloadScreen({super.key, this.live = false});
+  final bool live;
   @override
   State<WorkloadScreen> createState() => _WorkloadScreenState();
 }
 
 class _WorkloadScreenState extends State<WorkloadScreen> {
-  final game = WorkloadGame();
-  WorkloadRun baseline = WorkloadRun.preset(CpuPreset.rendering);
+  late final game = WorkloadGame(live: widget.live);
+  late WorkloadRun baseline = WorkloadRun.preset(CpuPreset.rendering);
   List<Instruction> program = sampleProgram;
 
   Future<T?> _sheet<T>(Widget sheet) async {
@@ -62,7 +63,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
         child: PopupMenuButton<CpuPreset>(
           tooltip: 'Choose workload',
           initialValue: run.preset,
-          onSelected: (preset) => game.setRun(WorkloadRun.preset(preset)),
+          onSelected: game.choose,
           itemBuilder: (_) => [
             for (final preset in CpuPreset.values)
               PopupMenuItem(value: preset, child: Text(preset.title)),
@@ -155,6 +156,15 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
               ),
               const Text('4+ touches'),
             ]
+          : widget.live
+          ? [
+              _key(WorkloadGame.active, '${frame.runningThreads} active'),
+              _key(WorkloadGame.waiting, '${frame.waitingThreads} waiting'),
+              _key(
+                WorkloadGame.idle,
+                '${24 - frame.runningThreads - frame.waitingThreads} idle',
+              ),
+            ]
           : [
               _key(WorkloadGame.active, '${frame.active} active'),
               _key(WorkloadGame.waiting, '${frame.waiting} waiting'),
@@ -173,6 +183,12 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
         return '${site.name} is disabled. Its position is illustrative.';
       }
       final core = frame.cores[id];
+      if (widget.live) {
+        final band = game.heatTrace.band(clock.index, id);
+        return 'CCD ${site.ccd + 1} · Core ${id + 1} · $band\n'
+            'A  ${core.threads.first.description}    B  ${core.threads.last.description}\n'
+            '4 ticks · L1 ${core.l1}   L2 ${core.l2}   L3 ${core.l3}';
+      }
       final state = switch (core.activity) {
         Activity.idle => 'idle',
         Activity.memory => 'waiting for memory',
@@ -188,6 +204,15 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
           ? ' gives ${issued.result} after tick ${issued.end}'
           : '';
       return '${site.name} · Core ${id + 1}\n$state$result\nLast 4 ticks · L1 ${core.l1} · L2 ${core.l2} · L3 ${core.l3}';
+    }
+    if (widget.live) {
+      final hint = game.thermal
+          ? 'Relative heat only. No sensor data.'
+          : game.view == WorkloadView.cache
+          ? 'L1 and L2 touches over four ticks.'
+          : 'Each core shows threads A | B. Tap to inspect.';
+      return 'Active threads   CCD 1  ${frame.runningByDie[0]}/12   CCD 2  ${frame.runningByDie[1]}/12\n'
+          'L3 touches        CCD 1  ${frame.l3[0]}        CCD 2  ${frame.l3[1]}\n$hint';
     }
     if (game.thermal) {
       return 'Activity warms each region. Idle cores cool gradually. Colors show relative heat in this model. No sensor data is used.';
@@ -323,10 +348,10 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
     appBar: AppBar(
       backgroundColor: Colors.white,
       foregroundColor: _ink,
-      title: const FittedBox(
+      title: FittedBox(
         child: Text(
-          'Workloads',
-          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          widget.live ? 'Live activity' : 'Workloads',
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
         ),
       ),
       actions: [
@@ -337,7 +362,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
         ),
         IconButton(
           tooltip: 'Read the activity map',
-          onPressed: () => _sheet<void>(const WorkloadGuide()),
+          onPressed: () => _sheet<void>(WorkloadGuide(live: widget.live)),
           icon: const Icon(Icons.help_outline),
         ),
       ],
@@ -352,7 +377,10 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
               builder: (context, bounds) => SingleChildScrollView(
                 child: SizedBox(
                   // Keep core numbers legible when the window is very short.
-                  height: bounds.maxHeight.clamp(590.0, double.infinity),
+                  height: bounds.maxHeight.clamp(
+                    widget.live ? 420.0 : 590.0,
+                    double.infinity,
+                  ),
                   child: ValueListenableBuilder<int>(
                     valueListenable: game.revision,
                     child: OrbitViewport(
@@ -368,8 +396,10 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(
-                              clock.run.preset?.description ??
-                                  'Sandbox · Core 1 runs your sequence.',
+                              widget.live
+                                  ? '12 cores · 24 threads · Simulated activity'
+                                  : clock.run.preset?.description ??
+                                        'Sandbox · Core 1 runs your sequence.',
                               style: const TextStyle(
                                 fontFamily: 'Roboto',
                                 fontSize: 14,
@@ -389,24 +419,25 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                             child: _legend(clock.frame),
                           ),
                           _panelView(clock),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Row(
-                              children: [
-                                TextButton.icon(
-                                  onPressed: _compare,
-                                  icon: const Icon(Icons.compare_arrows),
-                                  label: const Text('Compare'),
-                                ),
-                                const SizedBox(width: 16),
-                                TextButton.icon(
-                                  onPressed: _sandbox,
-                                  icon: const Icon(Icons.code),
-                                  label: const Text('Sandbox'),
-                                ),
-                              ],
+                          if (!widget.live)
+                            FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                children: [
+                                  TextButton.icon(
+                                    onPressed: _compare,
+                                    icon: const Icon(Icons.compare_arrows),
+                                    label: const Text('Compare'),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  TextButton.icon(
+                                    onPressed: _sandbox,
+                                    icon: const Icon(Icons.code),
+                                    label: const Text('Sandbox'),
+                                  ),
+                                ],
+                              ),
                             ),
-                          ),
                         ],
                       );
                     },

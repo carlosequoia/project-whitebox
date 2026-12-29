@@ -15,7 +15,7 @@ enum WorkloadView { activity, cache, thermal }
 /// A live pass over the delidded package. Painting and picking use the same
 /// perspective plane on top of the existing silicon mesh.
 class WorkloadGame extends Game {
-  WorkloadGame() {
+  WorkloadGame({this.live = false}) {
     resetView();
     // Keep routing clear of the die footprints. These marks sit on the
     // substrate, below the interactive plane.
@@ -45,16 +45,27 @@ class WorkloadGame extends Game {
   final mesh = SiliconMesh(Level.dies, true, patterned: false);
   final orbit = OrbitCamera();
   final revision = ValueNotifier(0);
-  WorkloadClock clock = WorkloadClock(WorkloadRun.preset(CpuPreset.gaming));
+  final bool live;
+  late WorkloadClock clock = live
+      ? (WorkloadClock(WorkloadRun.live(CpuPreset.rendering))..playing = true)
+      : WorkloadClock(WorkloadRun.preset(CpuPreset.gaming));
   CoreSite? selected;
   WorkloadView view = WorkloadView.activity;
   late HeatTrace heatTrace = HeatTrace(clock.run);
   bool get thermal => view == WorkloadView.thermal;
 
+  void choose(CpuPreset preset) {
+    setRun(live ? WorkloadRun.live(preset) : WorkloadRun.preset(preset));
+  }
+
   void setRun(WorkloadRun run) {
-    clock = WorkloadClock(run)..speed = clock.speed;
+    assert(run.paired == live);
+    final prior = clock;
+    clock = WorkloadClock(run)
+      ..speed = prior.speed
+      ..playing = live && prior.playing;
     heatTrace = HeatTrace(run);
-    selected = run.code == null ? null : coreSites.first;
+    if (!live) selected = run.code == null ? null : coreSites.first;
     revision.value++;
   }
 
@@ -238,6 +249,32 @@ class WorkloadGame extends Game {
   void _rect(Canvas canvas, Rect rect, Color color) =>
       canvas.drawRect(rect, _paint..color = color);
 
+  static const _thread = Rect.fromLTRB(-.088, -.18, .088, .18),
+      _bar = Rect.fromLTRB(-.08, .123, .08, .16),
+      _tag = Rect.fromLTRB(-.107, -.085, .107, .085);
+
+  void _threads(Canvas canvas, CoreTick state, int core) {
+    final phase = clock.position - clock.index;
+    for (int i = 0; i < 2; i++) {
+      final thread = state.threads[i];
+      canvas.save();
+      canvas.translate(i == 0 ? -.097 : .097, 0);
+      _rect(canvas, _thread, switch (thread.activity) {
+        Activity.active => active,
+        Activity.idle => idle,
+        _ => waiting,
+      });
+      _rect(canvas, _bar, ramp[min(4, i == 0 ? state.l1 : state.l2)]);
+      if (thread.activity == Activity.active) {
+        canvas.translate((phase - .5) * .08, -.275);
+        _rect(canvas, _pulse, _mint);
+      }
+      canvas.restore();
+    }
+    _rect(canvas, _tag, _navy);
+    _label(canvas, _numbers[core], 0, 0, .148);
+  }
+
   void _sites(Canvas canvas, WorkloadFrame frame) {
     for (int i = 0; i < coreSites.length; i++) {
       final site = coreSites[i];
@@ -257,6 +294,8 @@ class WorkloadGame extends Game {
         } else if (view == WorkloadView.cache) {
           _rect(canvas, _left, ramp[min(4, state.l1)]);
           _rect(canvas, _right, ramp[min(4, state.l2)]);
+        } else if (live) {
+          _threads(canvas, state, core);
         } else {
           final color = switch (state.activity) {
             Activity.active => active,
@@ -391,6 +430,7 @@ class WorkloadGame extends Game {
 
   @override
   void onDispose() {
+    mesh.dispose();
     for (final text in _numbers) {
       text.dispose();
     }

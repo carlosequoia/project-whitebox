@@ -32,40 +32,58 @@ class _Sheet extends StatelessWidget {
 }
 
 class WorkloadGuide extends StatelessWidget {
-  const WorkloadGuide({super.key});
+  const WorkloadGuide({super.key, this.live = false});
+  final bool live;
   @override
-  Widget build(BuildContext context) => const _Sheet([
-    Text('Reading the map', style: _heading),
-    Text(
-      '$processor · Illustrative model only. Ticks show an ordering of events. They do not measure time, performance or temperatures.',
-      style: _body,
-    ),
-    Text(
-      'Drag to orbit, pinch or scroll to zoom and tap a site to inspect it. Tap again to restore the overview. Crosses mark disabled sites.',
-      style: _body,
-    ),
-    Text(
-      'Blue cores issue or finish work. Amber cores wait for an input or a memory response. Slate cores have no job this tick. Each modeled core looks at four instructions at a time and starts at most one per tick. Independent work may pass a blocked operation.',
-      style: _body,
-    ),
-    Text(
-      'The down arrow counts requests to the I/O die in amber. The up arrow counts returning data in mint. I/O counts requests being serviced. A memory load probes L1, L2 and L3, crosses the link and fills the caches on return.',
-      style: _body,
-    ),
-    Text('Simulated heat', style: _heading),
-    Text(
-      'Heat colors follow recent core activity, L3 touches, transfers and memory service. The colors fade as activity slows. These are illustrative weights with no temperature units. Tap Heat again to restore activity colors.',
-      style: _body,
-    ),
-    Text('Cache map', style: _heading),
-    Text(
-      'The two halves of each site count touches to L1 and L2 over the last four ticks. The six L3 bars on each die count touches by core in number order. A lookup or fill counts once. Gold means four or more touches.',
-      style: _body,
-    ),
-    Text(
-      'Load sources and job placement are scripted. The model omits contention, thread sharing and real scheduler policies.',
-      style: _body,
-    ),
+  Widget build(BuildContext context) => _Sheet([
+    if (live) const Text('Live activity', style: _heading),
+    if (live)
+      const Text(
+        'Each numbered core has two threads, A on the left and B on the right. Blue means executing, amber means waiting and slate means idle. Mint pulses mark active threads. The lower bars count L1 and L2 touches. Tap a core to see both threads and its relative heat.',
+        style: _body,
+      ),
+    if (live)
+      const Text(
+        'Each thread runs a separate copy of a scripted job. The two streams start at different ticks and share one modeled issue slot per core. This is a teaching rule. Presets loop and switching starts a new timeline while keeping your view.',
+        style: _body,
+      ),
+    ...const [
+      Text('Reading the map', style: _heading),
+      Text(
+        '$processor · Illustrative model only. Ticks show an ordering of events. They do not measure time, performance or temperatures.',
+        style: _body,
+      ),
+      Text(
+        'Drag to orbit, pinch or scroll to zoom and tap a site to inspect it. Tap again to restore the overview. Crosses mark disabled sites.',
+        style: _body,
+      ),
+    ],
+    if (!live)
+      const Text(
+        'Blue cores issue or finish work. Amber cores wait for an input or a memory response. Slate cores have no job this tick. Each modeled core looks at four instructions at a time and starts at most one per tick. Independent work may pass a blocked operation.',
+        style: _body,
+      ),
+    ...const [
+      Text(
+        'The down arrow counts requests to the I/O die in amber. The up arrow counts returning data in mint. I/O counts requests being serviced. A memory load probes L1, L2 and L3, crosses the link and fills the caches on return.',
+        style: _body,
+      ),
+      Text('Simulated heat', style: _heading),
+      Text(
+        'Heat colors follow recent core activity, L3 touches, transfers and memory service. The colors fade as activity slows. These are illustrative weights with no temperature units. Tap Heat again to restore activity colors.',
+        style: _body,
+      ),
+      Text('Cache map', style: _heading),
+      Text(
+        'The two halves of each site count touches to L1 and L2 over the last four ticks. The six L3 bars on each die count touches by core in number order. A lookup or fill counts once. Gold means four or more touches.',
+        style: _body,
+      ),
+    ],
+    if (!live)
+      const Text(
+        'Load sources and job placement are scripted. The model omits contention, thread sharing and real scheduler policies.',
+        style: _body,
+      ),
   ]);
 }
 

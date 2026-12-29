@@ -8,6 +8,7 @@ import 'lesson_screen.dart';
 import 'orbit_viewport.dart';
 import 'process_sheet.dart';
 import 'simulation_screen.dart';
+import 'smt_screen.dart';
 import 'specs_sheet.dart';
 import 'workload_screen.dart';
 
@@ -177,6 +178,11 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                               _open(LessonScreen(session: lessons)),
                           child: const Text('Learn'),
                         ),
+                        if (widget.refined)
+                          TextButton(
+                            onPressed: () => _open(const SmtScreen()),
+                            child: const Text('SMT'),
+                          ),
                         TextButton(
                           onPressed: () => _open(const WorkloadScreen()),
                           child: const Text('Workloads'),

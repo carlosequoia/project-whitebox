@@ -11,7 +11,8 @@ class PackageMesh extends Mesh {
   void dispose() => _exposed?.dispose();
   double get lidLift => _shell.elevation;
   double get boardLift => elevation;
-  double get dieLift => _silicon.elevation;
+  double get dieLift => _spread == 0 ? 0 : _silicon.elevation;
+  double get dieScale => 1;
   static final _shadowTints = List.generate(
     40,
     (i) => Color.fromARGB(119 - i * 3, 3, 31, 37),

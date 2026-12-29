@@ -5,15 +5,18 @@ import 'package:material_ui/material_ui.dart';
 import 'explorer/frame_report.dart';
 import 'overlays/explorer_screen.dart';
 
-Future<void> main() async {
+Future<void> main() => launchExplorer();
+
+Future<void> launchExplorer({bool refined = false}) async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   if (kProfileMode) reportFrameTimes();
-  runApp(const MyApp());
+  runApp(MyApp(refined: refined));
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.refined = false});
+  final bool refined;
 
   @override
   Widget build(BuildContext context) => MaterialApp(
@@ -44,6 +47,6 @@ class MyApp extends StatelessWidget {
         );
       },
     ),
-    home: const ExplorerScreen(),
+    home: ExplorerScreen(refined: refined),
   );
 }

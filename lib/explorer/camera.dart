@@ -12,6 +12,9 @@ class OrbitCamera {
   double _xx = 1, _xz = 0, _zx = 0, _zz = 1, _ys = 1;
   double _x0 = 0, _y0 = 0, _z0 = 0;
   static const distance = 15.0;
+  double get centerX => _cx;
+  double get centerY => _cy;
+  double get focal => _focal;
 
   void prepare(double width, double height, double bob) {
     _sin = sin(yaw);

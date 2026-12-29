@@ -10,8 +10,47 @@ import 'data.dart';
 import 'labels.dart';
 import 'flow.dart';
 import 'meshes.dart';
+import 'refined_package.dart';
 
 class ExplorerScene extends Game {
+  ExplorerScene({this.refined = false});
+  final bool refined;
+  PackageFinish? _finish;
+  bool _disposed = false;
+  double _density = 1;
+  set pixelRatio(double value) {
+    _density = value;
+    _finish?.pixelRatio = value;
+  }
+
+  @override
+  Future<void> onLoad() async {
+    if (!refined) return;
+    try {
+      final finish = await PackageFinish.load();
+      if (_disposed) {
+        finish.dispose();
+        return;
+      }
+      _finish = finish
+        ..pixelRatio = _density
+        ..bounds = Rect.fromLTWH(0, 0, size.x, size.y);
+      if (level == Level.package && !inFlight) {
+        mesh.dispose();
+        mesh = RefinedPackage(finish)
+          ..spread = _spread * _spread * (3 - 2 * _spread);
+      }
+    } catch (error) {
+      debugPrint('Continuing with Canvas package: $error');
+    }
+  }
+
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    _finish?.bounds = Rect.fromLTWH(0, 0, size.x, size.y);
+  }
+
   final orbit = OrbitCamera();
   Labels labels = Labels(packageParts);
   Mesh mesh = packageMesh();
@@ -269,7 +308,9 @@ class ExplorerScene extends Game {
   void _loadLevel(Part anchor, {bool reverse = false, _View? restore}) {
     _endFlight();
     final outgoing = _LevelFlight(mesh, orbit, anchor, reverse);
-    mesh = modelFor(level);
+    mesh = level == Level.package && _finish != null
+        ? RefinedPackage(_finish!)
+        : modelFor(level);
     expanded = restore?.expanded ?? false;
     labels.dispose();
     labels = Labels(parts);
@@ -280,6 +321,8 @@ class ExplorerScene extends Game {
 
   @override
   void onDispose() {
+    _disposed = true;
+    _finish?.dispose();
     _endFlight();
     mesh.dispose();
     labels.dispose();
@@ -519,13 +562,16 @@ class _LevelFlight {
               ? .47 + parent.lidLift
               : .194 + parent.dieLift)
         : parent.surface;
+    // A direct tap on an exposed die opens the entire delidded board.
+    // Align all three GLB footprints before zooming toward the selected die.
+    final exposed = parent is RefinedPackage && dies.contains(anchor);
     inner.frameFrom(
       outer,
-      anchor.x,
+      exposed ? 0 : anchor.x,
       y,
-      anchor.z,
-      anchor.width / SiliconMesh.boardSize,
-      anchor.depth / SiliconMesh.boardSize,
+      exposed ? 0 : anchor.z,
+      exposed ? parent.dieScale : anchor.width / SiliconMesh.boardSize,
+      exposed ? parent.dieScale : anchor.depth / SiliconMesh.boardSize,
       t,
     );
     // Dissolve the rim and fine routing into the matching preview only

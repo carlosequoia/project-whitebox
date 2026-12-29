@@ -123,14 +123,17 @@ class Labels {
           : p == packageParts[1]
           ? .02 + mesh.boardLift
           : .2 + mesh.dieLift;
+      final scale = mesh is PackageMesh && dies.contains(p)
+          ? mesh.dieScale
+          : 1.0;
       camera.project(
         p == packageParts.first
             ? -.95
             : p.repeat > 1
             ? SiliconMesh.unitX(p, unit ?? (p.repeat - 1) ~/ 2)
-            : p.x,
+            : p.x * scale,
         y,
-        p == packageParts.first ? -.78 : p.z,
+        p == packageParts.first ? -.78 : p.z * scale,
         _point,
         0,
       );

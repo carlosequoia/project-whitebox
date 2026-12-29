@@ -17,13 +17,21 @@ const ink = Color(0xff122442),
 const panel = Color(0xfff1f6fd);
 
 class ExplorerScreen extends StatefulWidget {
-  const ExplorerScreen({super.key});
+  const ExplorerScreen({super.key, this.refined = false});
+  final bool refined;
   @override
   State<ExplorerScreen> createState() => _ExplorerScreenState();
 }
 
 class _ExplorerScreenState extends State<ExplorerScreen> {
-  final scene = ExplorerScene();
+  late final scene = ExplorerScene(refined: widget.refined);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    scene.pixelRatio = MediaQuery.devicePixelRatioOf(context);
+  }
+
   late final lessons = LessonSession();
   String _crumb(int i) => switch (i) {
     0 => 'Package',

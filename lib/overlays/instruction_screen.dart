@@ -325,6 +325,8 @@ class _InstructionScreenState extends State<InstructionScreen> {
                 height: (bounds.maxHeight * .36).clamp(158.0, 340.0),
                 child: OrbitViewport(
                   game: game,
+                  label: 'Zen 5 instruction route',
+                  onReset: game.resetView,
                   onMove: game.move,
                   onTap: game.tap,
                   onTouch: (change) => game.touches += change,

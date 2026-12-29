@@ -67,16 +67,28 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     scene.pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    scene.reducedMotion = _still || MediaQuery.disableAnimationsOf(context);
   }
 
   late final learning = widget.learning ?? Learning();
   List<Instruction>? program;
   bool _lighting = false;
+  bool _still = false;
 
   Widget _lightControls() => SizedBox(
     height: 48,
     child: Row(
       children: [
+        if (!MediaQuery.disableAnimationsOf(context))
+          IconButton(
+            tooltip: scene.reducedMotion ? 'Enable motion' : 'Reduce motion',
+            onPressed: () =>
+                setState(() => scene.reducedMotion = _still = !_still),
+            icon: Icon(
+              scene.reducedMotion ? Icons.play_arrow : Icons.pause,
+              color: ink,
+            ),
+          ),
         IconButton(
           tooltip: 'Reset light',
           icon: const Icon(Icons.wb_sunny_outlined, color: accent),
@@ -325,7 +337,19 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 )
               else
                 Expanded(child: _breadcrumbs()),
-              if (scene.flow == null && scene.trace == null)
+              if (scene.flow == null &&
+                  scene.trace == null &&
+                  MediaQuery.textScalerOf(context).scale(14) > 18)
+                IconButton(
+                  tooltip: scene.expanded ? 'Assemble' : 'Layers',
+                  onPressed: scene.toggleLayers,
+                  icon: Icon(
+                    scene.expanded
+                        ? Icons.layers_clear_outlined
+                        : Icons.layers_outlined,
+                  ),
+                )
+              else if (scene.flow == null && scene.trace == null)
                 TextButton.icon(
                   onPressed: scene.toggleLayers,
                   icon: Icon(
@@ -634,6 +658,32 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
               'Select a block to learn how the processor communicates.',
             Level.core => 'Inspect the front end, execution units and caches.',
           };
+    final large = MediaQuery.textScalerOf(context).scale(14) > 18;
+    final heading = Text(
+      scene.focusTitle ?? (scene.expanded ? 'Exploded view' : title),
+      style: const TextStyle(
+        fontSize: 19,
+        fontWeight: FontWeight.w800,
+        color: ink,
+      ),
+    );
+    Widget headingRow(List<Widget> actions) => large
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              heading,
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: actions,
+              ),
+            ],
+          )
+        : Row(
+            children: [
+              Expanded(child: heading),
+              ...actions,
+            ],
+          );
     return Container(
       margin: const EdgeInsets.fromLTRB(14, 8, 14, 10),
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
@@ -645,53 +695,38 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  scene.focusTitle ??
-                      (scene.expanded ? 'Exploded view' : title),
-                  style: const TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.w800,
-                    color: ink,
-                  ),
-                ),
+          headingRow([
+            if (widget.refined &&
+                part == null &&
+                widget.site == null &&
+                scene.level == Level.package)
+              TextButton(
+                onPressed: () =>
+                    _open(WorkloadScreen(live: true, openSite: _inspection)),
+                child: const Text('Live'),
               ),
-              if (widget.refined &&
-                  part == null &&
-                  widget.site == null &&
-                  scene.level == Level.package)
-                TextButton(
-                  onPressed: () =>
-                      _open(WorkloadScreen(live: true, openSite: _inspection)),
-                  child: const Text('Live'),
-                ),
-              if (widget.refined &&
-                  part == null &&
-                  !scene.expanded &&
-                  scene.level != Level.io)
-                TextButton.icon(
-                  onPressed: () => scene.startTrace(),
-                  icon: const Icon(Icons.route_outlined, size: 18),
-                  label: const Text('Trace'),
-                ),
-              if (part?.inside != null)
-                FilledButton(
-                  style: FilledButton.styleFrom(backgroundColor: accent),
-                  onPressed: scene.enter,
-                  child: Text(
-                    scene.level == Level.package ? 'Delid' : 'Explore',
-                  ),
-                ),
-              if (part != null)
-                IconButton(
-                  tooltip: 'Close',
-                  onPressed: scene.back,
-                  icon: const Icon(Icons.close, size: 18),
-                ),
-            ],
-          ),
+            if (widget.refined &&
+                part == null &&
+                !scene.expanded &&
+                scene.level != Level.io)
+              TextButton.icon(
+                onPressed: () => scene.startTrace(),
+                icon: const Icon(Icons.route_outlined, size: 18),
+                label: const Text('Trace'),
+              ),
+            if (part?.inside != null)
+              FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: accent),
+                onPressed: scene.enter,
+                child: Text(scene.level == Level.package ? 'Delid' : 'Explore'),
+              ),
+            if (part != null)
+              IconButton(
+                tooltip: 'Close',
+                onPressed: scene.back,
+                icon: const Icon(Icons.close, size: 18),
+              ),
+          ]),
           Text(
             part?.description ?? hint,
             style: const TextStyle(
@@ -766,6 +801,12 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   Expanded(
                     child: OrbitViewport(
                       game: scene,
+                      label: scene.flow != null
+                          ? 'Cache miss animation'
+                          : scene.trace != null
+                          ? 'Core trace, ${scene.trace!.current.title}'
+                          : '3D view, ${scene.focusTitle ?? _crumb(scene.trail.length)}',
+                      onReset: scene.reset,
                       onMove: scene.move,
                       onTap: scene.tap,
                       onTouch: (delta) => scene.touches += delta,

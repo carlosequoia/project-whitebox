@@ -30,6 +30,15 @@ class WorkloadScreen extends StatefulWidget {
 
 class _WorkloadScreenState extends State<WorkloadScreen> {
   late final game = WorkloadGame(live: widget.live);
+  bool _reduced = false;
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce && !_reduced && game.clock.playing) game.toggle();
+    _reduced = reduce;
+  }
+
   late WorkloadRun baseline = WorkloadRun.preset(CpuPreset.rendering);
   late List<Instruction>? program = widget.program;
 
@@ -99,46 +108,44 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
     if (result != null && mounted) baseline = result;
   }
 
-  Widget _picker(WorkloadRun run) => Row(
-    children: [
-      Expanded(
-        child: PopupMenuButton<CpuPreset>(
-          tooltip: 'Choose workload',
-          initialValue: run.preset,
-          onSelected: game.choose,
-          itemBuilder: (_) => [
-            for (final preset in CpuPreset.values)
-              PopupMenuItem(value: preset, child: Text(preset.title)),
-          ],
-          child: Container(
-            height: 42,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            decoration: BoxDecoration(
-              color: _panel,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      run.title,
-                      style: const TextStyle(
-                        color: _ink,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
+  Widget _picker(WorkloadRun run) {
+    final picker = PopupMenuButton<CpuPreset>(
+      tooltip: 'Choose workload',
+      initialValue: run.preset,
+      onSelected: game.choose,
+      itemBuilder: (_) => [
+        for (final preset in CpuPreset.values)
+          PopupMenuItem(value: preset, child: Text(preset.title)),
+      ],
+      child: Container(
+        height: 42,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: BoxDecoration(
+          color: _panel,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  run.title,
+                  style: const TextStyle(
+                    color: _ink,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
-                const Icon(Icons.expand_more, color: _blue, size: 20),
-              ],
+              ),
             ),
-          ),
+            const Icon(Icons.expand_more, color: _blue, size: 20),
+          ],
         ),
       ),
+    );
+    final controls = [
       for (final mode in [WorkloadView.cache, WorkloadView.thermal])
         Padding(
           padding: const EdgeInsets.only(left: 5),
@@ -153,8 +160,25 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
             child: Text(mode == WorkloadView.cache ? 'Cache map' : 'Heat'),
           ),
         ),
-    ],
-  );
+    ];
+    if (MediaQuery.textScalerOf(context).scale(14) > 18) {
+      return Column(
+        children: [
+          picker,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(children: controls),
+          ),
+        ],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: picker),
+        ...controls,
+      ],
+    );
+  }
 
   Widget _key(Color color, String title) => Row(
     children: [
@@ -397,7 +421,31 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
         ),
       ),
       actions: [
-        if (widget.live)
+        if (widget.openSite != null)
+          PopupMenuButton<CoreSite>(
+            tooltip: 'Choose a core',
+            icon: const Icon(Icons.memory),
+            onSelected: (site) {
+              game.selected = site;
+              game.revision.value++;
+            },
+            itemBuilder: (_) => [
+              for (final site in coreSites)
+                if (site.core != null)
+                  PopupMenuItem(
+                    value: site,
+                    child: Text('CCD ${site.ccd + 1} · Core ${site.core! + 1}'),
+                  ),
+            ],
+          ),
+        if (widget.live && MediaQuery.textScalerOf(context).scale(14) > 18)
+          IconButton(
+            tooltip: 'Power',
+            onPressed: () =>
+                _sheet<void>(PowerSheet(game.clock.run, game.clock.index)),
+            icon: const Icon(Icons.bolt),
+          )
+        else if (widget.live)
           TextButton(
             onPressed: () =>
                 _sheet<void>(PowerSheet(game.clock.run, game.clock.index)),
@@ -426,13 +474,18 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                 child: SizedBox(
                   // Keep core numbers legible when the window is very short.
                   height: bounds.maxHeight.clamp(
-                    widget.live ? 420.0 : 590.0,
+                    widget.live &&
+                            MediaQuery.textScalerOf(context).scale(14) <= 18
+                        ? 420.0
+                        : 590.0,
                     double.infinity,
                   ),
                   child: ValueListenableBuilder<int>(
                     valueListenable: game.revision,
                     child: OrbitViewport(
                       game: game,
+                      label: 'Activity map, two compute dies with twelve enabled cores',
+                      onReset: game.resetView,
                       onMove: game.move,
                       onTap: game.tap,
                     ),

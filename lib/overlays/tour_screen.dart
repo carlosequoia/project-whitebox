@@ -89,7 +89,7 @@ class _TourState extends State<TourScreen> {
       if (depth == 3) {
         if (game.level == Level.ccd) _enter(ccdParts.first);
         game.startTrace();
-        game.playTrace();
+        if (!game.reducedMotion) game.playTrace();
       }
     }
     if (next == _stops.length - 1) _pause();
@@ -125,6 +125,7 @@ class _TourState extends State<TourScreen> {
   @override
   Widget build(BuildContext context) {
     game.pixelRatio = MediaQuery.devicePixelRatioOf(context);
+    game.reducedMotion = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
@@ -148,6 +149,7 @@ class _TourState extends State<TourScreen> {
                 Expanded(
                   child: OrbitViewport(
                     game: game,
+                    label: _stops[stop].$1,
                     onMove: game.move,
                     onTap: (_) {},
                     onTouch: (d) {

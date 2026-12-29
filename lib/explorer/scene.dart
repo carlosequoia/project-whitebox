@@ -84,6 +84,7 @@ class ExplorerScene extends Game {
   int touches = 0;
   double _time = 0;
   bool spinning = true;
+  bool reducedMotion = false;
   final changed = ValueNotifier(0);
   final trail = <Part>[];
   // Capture the overview before the first focus zoom, not the zoomed pose
@@ -506,7 +507,7 @@ class ExplorerScene extends Game {
   void update(double dt) {
     if (refined) {
       final delta = (light - _angle + pi) % (2 * pi) - pi;
-      _angle = delta.abs() < .0001
+      _angle = reducedMotion || delta.abs() < .0001
           ? light
           : _angle + delta * (1 - exp(-dt * 17));
       _finish?.light = _angle;
@@ -519,31 +520,39 @@ class ExplorerScene extends Game {
     }
     if (touches > 0) return;
     if (!inFlight && (trace?.tick(dt) ?? false)) _markTrace();
-    _time += dt;
+    if (!reducedMotion) _time += dt;
+    // Explicit simulation playback stays on its own clock. Only the
+    // automatic camera, layer transitions and ambient motion are reduced.
+    final motionDt = reducedMotion ? max(1.0, dt) : dt;
     mesh.signalTime = _time;
     final flight = _flight;
     if (flight != null) {
       flight.previous.signalTime = _time;
-      if (flight.advance(dt)) _endFlight();
+      if (flight.advance(motionDt)) _endFlight();
     }
-    if (spinning && flight == null && _remaining == 0) orbit.yaw += dt * .085;
+    if (!reducedMotion && spinning && flight == null && _remaining == 0) {
+      orbit.yaw += dt * .085;
+    }
     final target = expanded ? 1.0 : 0.0;
     if (_spread != target) {
-      _spread = (_spread + (expanded ? 1 : -1) * dt / .65).clamp(0.0, 1.0);
+      _spread = (_spread + (expanded ? 1 : -1) * motionDt / .65).clamp(
+        0.0,
+        1.0,
+      );
       mesh.spread = _spread * _spread * (3 - 2 * _spread);
     }
     if (_remaining > 0) {
       // A ratio of the remaining distances keeps the motion independent
       // of frame rate, including when a new target interrupts a flight.
       final left = _remaining / _duration;
-      final next = max(0.0, _remaining - dt) / _duration;
+      final next = max(0.0, _remaining - motionDt) / _duration;
       final t = 1 - _smooth(next) / _smooth(left);
       orbit.panX += (_targetX - orbit.panX) * t;
       orbit.panY += (_targetY - orbit.panY) * t;
       orbit.pitch += (_targetPitch - orbit.pitch) * t;
       orbit.yaw += ((_targetYaw - orbit.yaw + pi) % (2 * pi) - pi) * t;
       orbit.zoom += (_targetZoom - orbit.zoom) * t;
-      _remaining = max(0, _remaining - dt);
+      _remaining = max(0, _remaining - motionDt);
     }
   }
 

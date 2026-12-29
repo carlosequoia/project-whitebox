@@ -269,11 +269,19 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
                   icon: const Icon(Icons.skip_previous),
                 ),
                 Text('${step + 1} / ${trace.length}'),
-                FilledButton(
-                  onPressed: () =>
-                      setState(() => step = (step + 1) % trace.length),
-                  child: Text(
-                    step == trace.length - 1 ? 'Restart' : 'Next access',
+                Flexible(
+                  child: FilledButton(
+                    style: FilledButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                    ),
+                    onPressed: () =>
+                        setState(() => step = (step + 1) % trace.length),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        step == trace.length - 1 ? 'Restart' : 'Next access',
+                      ),
+                    ),
                   ),
                 ),
               ],

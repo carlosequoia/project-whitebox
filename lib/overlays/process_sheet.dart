@@ -222,15 +222,22 @@ class _ProcessSheetState extends State<ProcessSheet>
                 ),
               ),
             ),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 TextButton.icon(
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                  ),
                   onPressed: step > 0 ? () => _change(step - 1) : null,
                   icon: const Icon(Icons.chevron_left),
                   label: const Text('Previous'),
                 ),
                 FilledButton(
+                  style: FilledButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
                   onPressed: () => _change((step + 1) % stages.length),
                   child: Text(
                     step == stages.length - 1 ? 'Restart' : 'Next stage',

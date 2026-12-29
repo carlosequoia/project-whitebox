@@ -18,10 +18,12 @@ class WorkloadScreen extends StatefulWidget {
     this.live = false,
     this.program,
     this.onProgram,
+    this.openSite,
   });
   final bool live;
   final List<Instruction>? program;
   final ValueChanged<List<Instruction>>? onProgram;
+  final Widget Function(CoreSite)? openSite;
   @override
   State<WorkloadScreen> createState() => _WorkloadScreenState();
 }
@@ -34,6 +36,17 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
   void _save(List<Instruction> value) {
     program = value;
     widget.onProgram?.call(value);
+  }
+
+  Future<void> _inspect(CoreSite site) async {
+    game.pauseEngine();
+    try {
+      await Navigator.of(
+        context,
+      ).push<void>(MaterialPageRoute(builder: (_) => widget.openSite!(site)));
+    } finally {
+      if (mounted) game.resumeEngine();
+    }
   }
 
   Future<void> _lab() async {
@@ -442,7 +455,29 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                               ),
                             ),
                           ),
-                          Expanded(child: viewport!),
+                          Expanded(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                viewport!,
+                                if (widget.openSite != null &&
+                                    game.selected?.core != null)
+                                  Align(
+                                    alignment: Alignment.topRight,
+                                    child: FilledButton.icon(
+                                      onPressed: () => _inspect(game.selected!),
+                                      icon: const Icon(
+                                        Icons.open_in_new,
+                                        size: 16,
+                                      ),
+                                      label: Text(
+                                        'Inspect #${game.selected!.core! + 1}',
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                           const FittedBox(
                             child: Text(
                               'Model only · simplified schematic, not to scale',

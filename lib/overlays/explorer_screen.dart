@@ -20,7 +20,13 @@ const ink = Color(0xff122442),
 const panel = Color(0xfff1f6fd);
 
 class ExplorerScreen extends StatefulWidget {
-  const ExplorerScreen({super.key, this.refined = false, this.learning});
+  const ExplorerScreen({
+    super.key,
+    this.refined = false,
+    this.learning,
+    this.site,
+  });
+  final CoreSite? site;
   final Learning? learning;
   final bool refined;
   @override
@@ -29,6 +35,33 @@ class ExplorerScreen extends StatefulWidget {
 
 class _ExplorerScreenState extends State<ExplorerScreen> {
   late final scene = ExplorerScene(refined: widget.refined);
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.site case final site?) scene.openSite(site.ccd, site.site);
+  }
+
+  Widget _inspection(CoreSite site) =>
+      ExplorerScreen(refined: true, learning: learning, site: site);
+
+  bool get _inside =>
+      scene.flow != null ||
+      scene.selected != null ||
+      scene.trace != null ||
+      (widget.site == null && scene.trail.isNotEmpty);
+
+  void _return() {
+    if (_lighting) {
+      setState(() => _lighting = false);
+    } else if (_inside) {
+      scene.back();
+    } else if (widget.site != null) {
+      Navigator.pop(context);
+    } else if (scene.expanded) {
+      scene.toggleLayers();
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -140,6 +173,26 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       children: [
         if (_lighting && scene.flow == null)
           _lightControls()
+        else if (widget.site case final site?)
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back),
+                label: const Text('Activity map'),
+              ),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    'From CCD ${site.ccd + 1} · Core ${site.core! + 1}',
+                    style: const TextStyle(color: muted),
+                  ),
+                ),
+              ),
+            ],
+          )
         else
           LayoutBuilder(
             builder: (context, bounds) => Row(
@@ -208,6 +261,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                           TextButton(
                             onPressed: () => _open(
                               WorkloadScreen(
+                                openSite: widget.refined ? _inspection : null,
                                 program: program,
                                 onProgram: widget.refined
                                     ? (value) => program = value
@@ -253,12 +307,10 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
           height: 42,
           child: Row(
             children: [
-              if (scene.flow != null ||
-                  scene.trail.isNotEmpty ||
-                  scene.selected != null)
+              if (_inside || scene.expanded)
                 IconButton(
                   tooltip: 'Back',
-                  onPressed: scene.back,
+                  onPressed: _return,
                   icon: const Icon(Icons.arrow_back, size: 18),
                 ),
               if (scene.flow != null)
@@ -608,9 +660,11 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
               ),
               if (widget.refined &&
                   part == null &&
+                  widget.site == null &&
                   scene.level == Level.package)
                 TextButton(
-                  onPressed: () => _open(const WorkloadScreen(live: true)),
+                  onPressed: () =>
+                      _open(WorkloadScreen(live: true, openSite: _inspection)),
                   child: const Text('Live'),
                 ),
               if (widget.refined &&
@@ -700,40 +754,46 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
           constraints: const BoxConstraints(maxWidth: 640),
           child: ValueListenableBuilder<int>(
             valueListenable: scene.changed,
-            builder: (_, _, _) => Column(
-              children: [
-                const SizedBox(height: 8),
-                _header(),
-                Expanded(
-                  child: OrbitViewport(
-                    game: scene,
-                    onMove: scene.move,
-                    onTap: scene.tap,
-                    onTouch: (delta) => scene.touches += delta,
+            builder: (_, _, _) => PopScope<void>(
+              canPop: !_lighting && !_inside && !scene.expanded,
+              onPopInvokedWithResult: (didPop, result) {
+                if (!didPop) _return();
+              },
+              child: Column(
+                children: [
+                  const SizedBox(height: 8),
+                  _header(),
+                  Expanded(
+                    child: OrbitViewport(
+                      game: scene,
+                      onMove: scene.move,
+                      onTap: scene.tap,
+                      onTouch: (delta) => scene.touches += delta,
+                    ),
                   ),
-                ),
-                FittedBox(
-                  child: Text(
-                    scene.flow == null
-                        ? 'simplified schematic, not to scale'
-                        : 'Simplified cache-miss path • not to scale',
-                    style: const TextStyle(fontSize: 12, color: muted),
+                  FittedBox(
+                    child: Text(
+                      scene.flow == null
+                          ? 'simplified schematic, not to scale'
+                          : 'Simplified cache-miss path • not to scale',
+                      style: const TextStyle(fontSize: 12, color: muted),
+                    ),
                   ),
-                ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    // Keep the core projection still as trace captions wrap.
-                    minHeight: scene.trace == null
-                        ? 0
-                        : MediaQuery.sizeOf(context).height * .30,
-                    maxHeight: MediaQuery.sizeOf(context).height * .30,
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      // Keep the core projection still as trace captions wrap.
+                      minHeight: scene.trace == null
+                          ? 0
+                          : MediaQuery.sizeOf(context).height * .30,
+                      maxHeight: MediaQuery.sizeOf(context).height * .30,
+                    ),
+                    child: scene.flow == null
+                        ? SingleChildScrollView(child: _details())
+                        : _playback(),
                   ),
-                  child: scene.flow == null
-                      ? SingleChildScrollView(child: _details())
-                      : _playback(),
-                ),
-                _modes(),
-              ],
+                  _modes(),
+                ],
+              ),
             ),
           ),
         ),

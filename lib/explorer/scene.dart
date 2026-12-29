@@ -134,6 +134,24 @@ class ExplorerScene extends Game {
   FlowTrace? flow;
   CoreTrace? trace;
 
+  /// Recreate the real ancestry for a shortcut from the activity map.
+  /// Neither the map nor its camera is reused as a parent pose.
+  void openSite(int die, int site) {
+    if (level != Level.package ||
+        die < 0 ||
+        die >= dies.length ||
+        dies[die].inside != Level.ccd ||
+        site < 0 ||
+        site >= ccdParts.length ||
+        ccdParts[site].inside != Level.core) {
+      throw ArgumentError('Expected an enabled compute site on a new package');
+    }
+    for (final part in [packageParts.first, dies[die], ccdParts[site]]) {
+      _focus(part);
+      enter();
+    }
+  }
+
   void startTrace({bool load = false}) {
     if (!refined || flow != null || level == Level.io || selected != null) {
       return;

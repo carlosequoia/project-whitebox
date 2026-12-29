@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'explorer/frame_report.dart';
+import 'explorer/learning.dart';
 import 'overlays/explorer_screen.dart';
 
 Future<void> main() => launchExplorer();
@@ -11,11 +12,14 @@ Future<void> launchExplorer({bool refined = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   if (kProfileMode) reportFrameTimes();
-  runApp(MyApp(refined: refined));
+  runApp(
+    MyApp(refined: refined, learning: refined ? await Learning.read() : null),
+  );
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key, this.refined = true});
+  const MyApp({super.key, this.refined = true, this.learning});
+  final Learning? learning;
   final bool refined;
 
   @override
@@ -47,6 +51,6 @@ class MyApp extends StatelessWidget {
         );
       },
     ),
-    home: ExplorerScreen(refined: refined),
+    home: ExplorerScreen(refined: refined, learning: learning),
   );
 }

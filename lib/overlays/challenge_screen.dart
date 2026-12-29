@@ -15,7 +15,8 @@ const _copy = TextStyle(
 );
 
 class ChallengeScreen extends StatefulWidget {
-  const ChallengeScreen({super.key, required this.session});
+  const ChallengeScreen({super.key, required this.session, this.onRun});
+  final VoidCallback? onRun;
   final ChallengeSession session;
   @override
   State<ChallengeScreen> createState() => _ChallengeScreenState();
@@ -250,7 +251,10 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
                         children: [
                           Expanded(
                             child: FilledButton.icon(
-                              onPressed: () => setState(game.run),
+                              onPressed: () => setState(() {
+                                game.run();
+                                widget.onRun?.call();
+                              }),
                               icon: const Icon(Icons.play_arrow),
                               label: const Text('Run'),
                             ),

@@ -2,8 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/data.dart';
-import '../explorer/challenges.dart';
-import '../explorer/lessons.dart';
+import '../explorer/learning.dart';
 import '../explorer/scene.dart';
 import '../explorer/workload.dart';
 import 'instruction_screen.dart';
@@ -21,7 +20,8 @@ const ink = Color(0xff122442),
 const panel = Color(0xfff1f6fd);
 
 class ExplorerScreen extends StatefulWidget {
-  const ExplorerScreen({super.key, this.refined = false});
+  const ExplorerScreen({super.key, this.refined = false, this.learning});
+  final Learning? learning;
   final bool refined;
   @override
   State<ExplorerScreen> createState() => _ExplorerScreenState();
@@ -36,8 +36,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     scene.pixelRatio = MediaQuery.devicePixelRatioOf(context);
   }
 
-  late final lessons = LessonSession();
-  late final challenges = ChallengeSession();
+  late final learning = widget.learning ?? Learning();
   List<Instruction>? program;
   bool _lighting = false;
 
@@ -192,8 +191,11 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                           TextButton(
                             onPressed: () => _open(
                               LessonScreen(
-                                session: lessons,
-                                challenges: widget.refined ? challenges : null,
+                                session: learning.lessons,
+                                challenges: widget.refined
+                                    ? learning.challenges
+                                    : null,
+                                learning: widget.refined ? learning : null,
                               ),
                             ),
                             child: const Text('Learn'),

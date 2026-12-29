@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/glossary.dart';
+import '../explorer/learning.dart';
+import 'tour_screen.dart';
 import '../explorer/challenges.dart';
 import 'challenge_screen.dart';
 import '../explorer/lessons.dart';
@@ -26,7 +28,13 @@ const _title = TextStyle(
 );
 
 class LessonScreen extends StatefulWidget {
-  const LessonScreen({super.key, required this.session, this.challenges});
+  const LessonScreen({
+    super.key,
+    required this.session,
+    this.challenges,
+    this.learning,
+  });
+  final Learning? learning;
   final LessonSession session;
   final ChallengeSession? challenges;
 
@@ -79,9 +87,13 @@ class _LessonScreenState extends State<LessonScreen> {
     });
   }
 
-  void _open(Widget screen) {
+  void _open(Widget screen) async {
     if (replay != null) _toggleReplay();
-    Navigator.push<void>(context, MaterialPageRoute(builder: (_) => screen));
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => screen),
+    );
+    if (mounted) setState(() {});
   }
 
   void _select(int index) => setState(() {
@@ -291,6 +303,7 @@ class _LessonScreenState extends State<LessonScreen> {
             ),
             onPressed: () => setState(() {
               session.answers[session.index] = choice;
+              widget.learning?.save();
               step = lesson.reveal;
             }),
             child: Row(
@@ -373,6 +386,7 @@ class _LessonScreenState extends State<LessonScreen> {
             TextButton.icon(
               onPressed: () {
                 session.answers.remove(session.index);
+                widget.learning?.save();
                 _select(session.index);
               },
               icon: const Icon(Icons.refresh),
@@ -427,6 +441,7 @@ class _LessonScreenState extends State<LessonScreen> {
       FilledButton(
         onPressed: () {
           session.answers.clear();
+          widget.learning?.save();
           _select(0);
         },
         child: const Text('Start again'),
@@ -469,14 +484,40 @@ class _LessonScreenState extends State<LessonScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (widget.learning case final book?) ...[
+                          FilledButton.icon(
+                            onPressed: () => _open(TourScreen(book)),
+                            icon: const Icon(Icons.route_outlined),
+                            label: Text(
+                              book.toured
+                                  ? 'Replay guided tour'
+                                  : book.checkpoint > 0
+                                  ? 'Resume guided tour'
+                                  : 'Guided tour',
+                            ),
+                          ),
+                          if (book.badges.isNotEmpty)
+                            Text(
+                              'Badges · ${book.badges.join(" · ")}',
+                              style: const TextStyle(color: _mint),
+                            ),
+                          if (!book.offlineSave)
+                            const Text(
+                              'Progress is available for this session only.',
+                            ),
+                        ],
                         if (widget.challenges case final challenges?)
                           Padding(
                             padding: const EdgeInsets.only(bottom: 14),
                             child: OutlinedButton.icon(
                               icon: const Icon(Icons.emoji_events_outlined),
                               label: const Text('Optimization challenges'),
-                              onPressed: () =>
-                                  _open(ChallengeScreen(session: challenges)),
+                              onPressed: () => _open(
+                                ChallengeScreen(
+                                  session: challenges,
+                                  onRun: widget.learning?.save,
+                                ),
+                              ),
                             ),
                           ),
                         if (summary)

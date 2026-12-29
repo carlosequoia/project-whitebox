@@ -16,6 +16,21 @@ class ExplorerScene extends Game {
   ExplorerScene({this.refined = false});
   final bool refined;
   PackageFinish? _finish;
+  static const defaultLight = .63;
+  double light = defaultLight;
+  double _angle = defaultLight;
+  double get lightAngle => _angle;
+
+  void aimLight(double value) {
+    light = value.clamp(-pi, pi);
+    spinning = false;
+    changed.value++;
+  }
+
+  void _illuminate(Mesh target) {
+    if (target is SiliconMesh) target.lightOffset = _angle - defaultLight;
+  }
+
   bool _disposed = false;
   double _density = 1;
   set pixelRatio(double value) {
@@ -33,6 +48,7 @@ class ExplorerScene extends Game {
         return;
       }
       _finish = finish
+        ..light = _angle
         ..pixelRatio = _density
         ..bounds = Rect.fromLTWH(0, 0, size.x, size.y);
       if (level == Level.package && !inFlight) {
@@ -408,6 +424,15 @@ class ExplorerScene extends Game {
 
   @override
   void update(double dt) {
+    if (refined) {
+      final delta = (light - _angle + pi) % (2 * pi) - pi;
+      _angle = delta.abs() < .0001
+          ? light
+          : _angle + delta * (1 - exp(-dt * 17));
+      _finish?.light = _angle;
+      _illuminate(mesh);
+      if (_flight != null) _illuminate(_flight!.previous);
+    }
     if (flow?.tick(dt) ?? false) {
       _followStep();
       changed.value++;
@@ -454,27 +479,29 @@ class ExplorerScene extends Game {
       flow!.draw(canvas, orbit, span * fit);
       return;
     }
-    canvas.save();
-    canvas.translate(
-      size.x / 2 + orbit.panX,
-      size.y / 2 +
-          orbit.panY +
-          span *
-              (.105 + .26 * sin(orbit.pitch).abs() + .27 * _spread) *
-              orbit.zoom,
-    );
-    final radius = span * orbit.zoom;
-    if (_radius != radius) {
-      _radius = radius;
-      _oval = Rect.fromLTRB(
-        -radius * .31,
-        -radius * .038,
-        radius * .31,
-        radius * .038,
+    if (mesh is! RefinedPackage || orbit.pitch < .1) {
+      canvas.save();
+      canvas.translate(
+        size.x / 2 + orbit.panX,
+        size.y / 2 +
+            orbit.panY +
+            span *
+                (.105 + .26 * sin(orbit.pitch).abs() + .27 * _spread) *
+                orbit.zoom,
       );
+      final radius = span * orbit.zoom;
+      if (_radius != radius) {
+        _radius = radius;
+        _oval = Rect.fromLTRB(
+          -radius * .31,
+          -radius * .038,
+          radius * .31,
+          radius * .038,
+        );
+      }
+      canvas.drawOval(_oval, _shadow);
+      canvas.restore();
     }
-    canvas.drawOval(_oval, _shadow);
-    canvas.restore();
     final flight = _flight;
     if (flight != null) {
       flight.draw(

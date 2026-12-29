@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter/services.dart' show rootBundle;
@@ -61,6 +62,35 @@ class RefinedPackage extends PackageMesh {
   RefinedPackage(this.finish);
   final PackageFinish finish;
   OrbitCamera? _camera;
+  final _footprint = Path();
+  final _point = Float32List(2);
+  final _contact = Paint()
+    ..color = const Color(0x4223384b)
+    ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 10);
+
+  void _projectShadow(Canvas canvas, OrbitCamera camera) {
+    final x = -.125 * math.cos(finish.light);
+    final z = -.125 * math.sin(finish.light);
+    final half = finish.model.parts['Board']!.radius.x;
+    _footprint.reset();
+    for (int i = 0; i < 4; i++) {
+      camera.project(
+        x + (i == 0 || i == 3 ? -half : half),
+        boardLift - .35,
+        z + (i < 2 ? -half : half),
+        _point,
+        0,
+      );
+      if (i == 0) {
+        _footprint.moveTo(_point.first, _point.last);
+      } else {
+        _footprint.lineTo(_point.first, _point.last);
+      }
+    }
+    _footprint.close();
+    canvas.drawPath(_footprint, _contact);
+  }
+
   @override
   late final double dieScale =
       finish.model.parts[dies.first.name]!.radius.x * 2 / dies.first.width;
@@ -69,6 +99,7 @@ class RefinedPackage extends PackageMesh {
   void draw(Canvas canvas, OrbitCamera camera) {
     if (camera.focal <= 0) return;
     _camera = camera;
+    if (camera.pitch >= .1) _projectShadow(canvas, camera);
     final pixel = 1 / math.max(1.0, finish.pixelRatio);
     finish.shader
       ..setFloat(0, camera.centerX)

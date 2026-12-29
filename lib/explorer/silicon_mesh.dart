@@ -101,6 +101,7 @@ class SiliconMesh extends Mesh {
       const [0, .31, .46, .49, .52, .69, 1],
     );
   double _spread = 0;
+  double lightOffset = 0;
   @override
   set spread(double value) => _spread = value;
   @override
@@ -307,7 +308,11 @@ class SiliconMesh extends Mesh {
     _art.routes.drawPulses(canvas, signalTime);
     canvas.save();
     canvas.clipPath(_finish, doAntiAlias: false);
-    canvas.translate(1.6 * math.sin(camera.yaw), .6 * math.cos(camera.pitch));
+    canvas.translate(
+      1.6 * math.sin(camera.yaw + lightOffset),
+      .6 * math.cos(camera.pitch),
+    );
+    if (lightOffset != 0) canvas.rotate(lightOffset);
     canvas.drawRect(const Rect.fromLTRB(-5, -5, 5, 5), _reflection);
     canvas.restore();
     _wire(canvas, _focus, const Color(0xffffffff), .032);

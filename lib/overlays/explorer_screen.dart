@@ -33,6 +33,35 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
   }
 
   late final lessons = LessonSession();
+  bool _lighting = false;
+
+  Widget _lightControls() => SizedBox(
+    height: 48,
+    child: Row(
+      children: [
+        IconButton(
+          tooltip: 'Reset light',
+          icon: const Icon(Icons.wb_sunny_outlined, color: accent),
+          onPressed: () => scene.aimLight(ExplorerScene.defaultLight),
+        ),
+        Expanded(
+          child: Slider(
+            min: -3.141593,
+            max: 3.141593,
+            value: scene.light,
+            onChanged: scene.aimLight,
+            semanticFormatterCallback: (value) =>
+                '${(value * 180 / 3.141593).round()} degrees',
+          ),
+        ),
+        IconButton(
+          tooltip: 'Close lighting',
+          icon: const Icon(Icons.close, color: ink),
+          onPressed: () => setState(() => _lighting = false),
+        ),
+      ],
+    ),
+  );
   String _crumb(int i) => switch (i) {
     0 => 'Package',
     1 => 'Delidded',
@@ -104,60 +133,73 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        LayoutBuilder(
-          builder: (context, bounds) => Row(
-            children: [
-              const Icon(Icons.memory_rounded, color: accent, size: 26),
-              const SizedBox(width: 8),
-              Expanded(
-                child: bounds.maxWidth < 400
-                    ? const SizedBox.shrink()
-                    : const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          'CPU Explorer',
-                          style: TextStyle(
-                            color: accent,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 16,
+        if (_lighting && scene.flow == null)
+          _lightControls()
+        else
+          LayoutBuilder(
+            builder: (context, bounds) => Row(
+              children: [
+                if (widget.refined && scene.flow == null)
+                  IconButton(
+                    tooltip: 'Studio lighting',
+                    icon: const Icon(Icons.wb_sunny_outlined, color: accent),
+                    onPressed: () => setState(() => _lighting = true),
+                  )
+                else
+                  const Icon(Icons.memory_rounded, color: accent, size: 26),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: bounds.maxWidth < 400
+                      ? const SizedBox.shrink()
+                      : const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'CPU Explorer',
+                            style: TextStyle(
+                              color: accent,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 16,
+                            ),
                           ),
                         ),
-                      ),
-              ),
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: bounds.maxWidth - 34),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    children: [
-                      TextButton(
-                        onPressed: () => _open(LessonScreen(session: lessons)),
-                        child: const Text('Learn'),
-                      ),
-                      TextButton(
-                        onPressed: () => _open(const WorkloadScreen()),
-                        child: const Text('Workloads'),
-                      ),
-                      TextButton.icon(
-                        onPressed: () => showModalBottomSheet<void>(
-                          context: context,
-                          showDragHandle: true,
-                          isScrollControlled: true,
-                          useSafeArea: true,
-                          backgroundColor: Colors.white,
-                          builder: (_) => const SpecsSheet(),
+                ),
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: bounds.maxWidth - (widget.refined ? 56 : 34),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      children: [
+                        TextButton(
+                          onPressed: () =>
+                              _open(LessonScreen(session: lessons)),
+                          child: const Text('Learn'),
                         ),
-                        icon: const Icon(Icons.list_alt_rounded, size: 19),
-                        label: const Text('Specs'),
-                      ),
-                    ],
+                        TextButton(
+                          onPressed: () => _open(const WorkloadScreen()),
+                          child: const Text('Workloads'),
+                        ),
+                        TextButton.icon(
+                          onPressed: () => showModalBottomSheet<void>(
+                            context: context,
+                            showDragHandle: true,
+                            isScrollControlled: true,
+                            useSafeArea: true,
+                            backgroundColor: Colors.white,
+                            builder: (_) => const SpecsSheet(),
+                          ),
+                          icon: const Icon(Icons.list_alt_rounded, size: 19),
+                          label: const Text('Specs'),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         const FittedBox(
           child: Text(
             processor,

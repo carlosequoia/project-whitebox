@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../explorer/workload.dart';
 import '../explorer/workload_game.dart';
 import 'orbit_viewport.dart';
+import 'power_sheet.dart';
 import 'instruction_screen.dart';
 import 'workload_sheets.dart';
 
@@ -383,6 +384,12 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
         ),
       ),
       actions: [
+        if (widget.live)
+          TextButton(
+            onPressed: () =>
+                _sheet<void>(PowerSheet(game.clock.run, game.clock.index)),
+            child: const Text('Power'),
+          ),
         IconButton(
           tooltip: 'Reset View',
           onPressed: game.resetView,

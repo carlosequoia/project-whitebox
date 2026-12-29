@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flame/game.dart';
 
 import 'camera.dart';
+import 'core_trace.dart';
 import 'data.dart';
 import 'labels.dart';
 import 'flow.dart';
@@ -126,6 +127,39 @@ class ExplorerScene extends Game {
       _targetY = 0;
 
   FlowTrace? flow;
+  CoreTrace? trace;
+
+  void startTrace({bool load = false}) {
+    if (!refined || flow != null || level == Level.io || selected != null) {
+      return;
+    }
+    // Keep real parent views for Back, even from the package shortcut.
+    while (level != Level.core) {
+      final anchor = partsFor(level).firstWhere((p) => p.inside != null);
+      _focus(anchor);
+      enter();
+    }
+    trace = CoreTrace(load: load);
+    spinning = false;
+    _markTrace();
+  }
+
+  void _markTrace() {
+    final part = trace?.current.part;
+    (mesh as SiliconMesh).focus(part, (part?.repeat ?? 1) > 1 ? 0 : null);
+    changed.value++;
+  }
+
+  void seekTrace(int step) {
+    trace!.seek(step);
+    _markTrace();
+  }
+
+  void playTrace() {
+    trace!.toggle();
+    _markTrace();
+  }
+
   void _setLayers(bool visible) {
     expanded = visible;
     labels.dispose();
@@ -150,6 +184,7 @@ class ExplorerScene extends Game {
 
   void showFlow(bool visible) {
     if (visible == (flow != null)) return;
+    trace = null;
     flow?.dispose();
     flow = visible ? FlowTrace() : null;
     reset();
@@ -204,6 +239,21 @@ class ExplorerScene extends Game {
       return;
     }
     final tag = inFlight ? null : labels.pick(point);
+    final route = this.trace;
+    if (route != null) {
+      if (inFlight) return;
+      final name =
+          (tag == route.current.part ? tag?.name : null) ??
+          mesh.pick(point.dx, point.dy);
+      for (int i = 1; i <= route.steps.length; i++) {
+        final step = (route.index + i) % route.steps.length;
+        if (name != null && route.steps[step].part?.name == name) {
+          seekTrace(step);
+          break;
+        }
+      }
+      return;
+    }
     if (tag != null) {
       select(tag, index: tag == selected ? unit : null);
       return;
@@ -273,6 +323,11 @@ class ExplorerScene extends Game {
   }
 
   void back() {
+    if (trace != null) {
+      trace = null;
+      _markTrace();
+      return;
+    }
     if (flow != null) {
       showFlow(false);
       return;
@@ -322,6 +377,7 @@ class ExplorerScene extends Game {
   }
 
   void _loadLevel(Part anchor, {bool reverse = false, _View? restore}) {
+    trace = null;
     _endFlight();
     final outgoing = _LevelFlight(mesh, orbit, anchor, reverse);
     mesh = level == Level.package && _finish != null
@@ -354,6 +410,7 @@ class ExplorerScene extends Game {
     _endFlight();
     if (expanded) _setLayers(false);
     _resetPose(null);
+    if (trace != null) return _markTrace();
     changed.value++;
   }
 
@@ -438,6 +495,7 @@ class ExplorerScene extends Game {
       changed.value++;
     }
     if (touches > 0) return;
+    if (!inFlight && (trace?.tick(dt) ?? false)) _markTrace();
     _time += dt;
     mesh.signalTime = _time;
     final flight = _flight;
@@ -515,6 +573,23 @@ class ExplorerScene extends Game {
       return;
     }
     mesh.draw(canvas, orbit);
+    final route = trace;
+    if (route != null) {
+      route.draw(canvas, orbit, mesh.surface);
+      final part = route.current.part;
+      if (part != null) {
+        labels.draw(
+          canvas,
+          orbit,
+          mesh,
+          size.x,
+          size.y,
+          part,
+          part.repeat > 1 ? 0 : null,
+        );
+      }
+      return;
+    }
     labels.draw(canvas, orbit, mesh, size.x, size.y, selected, unit);
   }
 }

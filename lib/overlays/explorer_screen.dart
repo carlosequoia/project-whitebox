@@ -235,7 +235,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 )
               else
                 Expanded(child: _breadcrumbs()),
-              if (scene.flow == null)
+              if (scene.flow == null && scene.trace == null)
                 TextButton.icon(
                   onPressed: scene.toggleLayers,
                   icon: Icon(
@@ -430,7 +430,88 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     );
   }
 
+  Widget _tracePanel() {
+    final trace = scene.trace!;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+      decoration: BoxDecoration(
+        color: panel,
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              children: [
+                TextButton(
+                  onPressed: () => scene.startTrace(load: !trace.load),
+                  child: Text(trace.load ? 'Try ADD' : 'Try LD'),
+                ),
+                IconButton(
+                  tooltip: 'Previous step',
+                  onPressed: trace.index == 0
+                      ? null
+                      : () => scene.seekTrace(trace.index - 1),
+                  icon: const Icon(Icons.skip_previous),
+                ),
+                IconButton.filled(
+                  tooltip: trace.last
+                      ? 'Replay trace'
+                      : trace.playing
+                      ? 'Pause trace'
+                      : 'Play trace',
+                  onPressed: scene.playTrace,
+                  icon: Icon(
+                    trace.last
+                        ? Icons.replay
+                        : trace.playing
+                        ? Icons.pause
+                        : Icons.play_arrow,
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Next step',
+                  onPressed: trace.last
+                      ? null
+                      : () => scene.seekTrace(trace.index + 1),
+                  icon: const Icon(Icons.skip_next),
+                ),
+                IconButton(
+                  tooltip: 'Close trace',
+                  onPressed: scene.back,
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+          ),
+          LinearProgressIndicator(
+            value: (trace.index + 1) / trace.steps.length,
+            color: accent,
+          ),
+          const SizedBox(height: 5),
+          Text(
+            '${trace.index + 1}/${trace.steps.length}  ${trace.current.title}  ·  ${trace.op.code}',
+            style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            trace.current.detail,
+            style: const TextStyle(fontFamily: 'Roboto', color: muted),
+          ),
+          const Text(
+            'Illustrative steps. Tap a highlighted block to pause.',
+            style: TextStyle(color: muted, fontSize: 11),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _details() {
+    if (scene.trace != null) return _tracePanel();
     final part = scene.selected;
     final title = switch (scene.level) {
       Level.package => 'Package',
@@ -478,6 +559,15 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   ),
                 ),
               ),
+              if (widget.refined &&
+                  part == null &&
+                  !scene.expanded &&
+                  scene.level != Level.io)
+                TextButton.icon(
+                  onPressed: () => scene.startTrace(),
+                  icon: const Icon(Icons.route_outlined, size: 18),
+                  label: const Text('Trace'),
+                ),
               if (part?.inside != null)
                 FilledButton(
                   style: FilledButton.styleFrom(backgroundColor: accent),

@@ -181,7 +181,12 @@ class _ComparisonState extends State<WorkloadComparison> {
 }
 
 class InstructionEditor extends StatefulWidget {
-  const InstructionEditor(this.initial, {super.key});
+  const InstructionEditor(
+    this.initial, {
+    super.key,
+    this.sample = sampleProgram,
+  });
+  final List<Instruction> sample;
   final List<Instruction> initial;
   @override
   State<InstructionEditor> createState() => _EditorState();
@@ -223,7 +228,7 @@ class _EditorState extends State<InstructionEditor> {
             onPressed: () => setState(() {
               code
                 ..clear()
-                ..addAll(sampleProgram);
+                ..addAll(widget.sample);
             }),
             child: const Text('Sample'),
           ),

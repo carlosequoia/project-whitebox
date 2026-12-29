@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../explorer/workload.dart';
 import '../explorer/workload_game.dart';
 import 'orbit_viewport.dart';
+import 'instruction_screen.dart';
 import 'workload_sheets.dart';
 
 const _ink = Color(0xff122442),
@@ -11,8 +12,15 @@ const _ink = Color(0xff122442),
     _panel = Color(0xfff1f6fd);
 
 class WorkloadScreen extends StatefulWidget {
-  const WorkloadScreen({super.key, this.live = false});
+  const WorkloadScreen({
+    super.key,
+    this.live = false,
+    this.program,
+    this.onProgram,
+  });
   final bool live;
+  final List<Instruction>? program;
+  final ValueChanged<List<Instruction>>? onProgram;
   @override
   State<WorkloadScreen> createState() => _WorkloadScreenState();
 }
@@ -20,7 +28,25 @@ class WorkloadScreen extends StatefulWidget {
 class _WorkloadScreenState extends State<WorkloadScreen> {
   late final game = WorkloadGame(live: widget.live);
   late WorkloadRun baseline = WorkloadRun.preset(CpuPreset.rendering);
-  List<Instruction> program = sampleProgram;
+  late List<Instruction>? program = widget.program;
+
+  void _save(List<Instruction> value) {
+    program = value;
+    widget.onProgram?.call(value);
+  }
+
+  Future<void> _lab() async {
+    game.pauseEngine();
+    try {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) => InstructionScreen(program: program, onProgram: _save),
+        ),
+      );
+    } finally {
+      if (mounted) game.resumeEngine();
+    }
+  }
 
   Future<T?> _sheet<T>(Widget sheet) async {
     if (game.clock.playing) game.toggle();
@@ -44,10 +70,12 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
   }
 
   Future<void> _sandbox() async {
-    final result = await _sheet<List<Instruction>>(InstructionEditor(program));
+    final result = await _sheet<List<Instruction>>(
+      InstructionEditor(program ?? sampleProgram),
+    );
     if (result == null || !mounted) return;
-    program = result;
-    game.setRun(WorkloadRun.sandbox(program));
+    _save(result);
+    game.setRun(WorkloadRun.sandbox(result));
   }
 
   Future<void> _compare() async {
@@ -435,6 +463,11 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                                     icon: const Icon(Icons.code),
                                     label: const Text('Sandbox'),
                                   ),
+                                  if (widget.onProgram != null)
+                                    TextButton(
+                                      onPressed: _lab,
+                                      child: const Text('Lab'),
+                                    ),
                                 ],
                               ),
                             ),

@@ -121,12 +121,12 @@ class WorkloadRun {
         paired: true,
       );
 
-  factory WorkloadRun.sandbox(List<Instruction> code) {
+  factory WorkloadRun.sandbox(List<Instruction> code, {bool inOrder = false}) {
     if (code.isEmpty || code.length > 8) {
       throw ArgumentError('Choose one to eight instructions.');
     }
     final copy = List<Instruction>.unmodifiable(code);
-    return WorkloadRun._(null, copy, [copy]);
+    return WorkloadRun._(null, copy, [copy], inOrder: inOrder);
   }
 
   WorkloadRun._(
@@ -134,6 +134,7 @@ class WorkloadRun {
     this.code,
     List<List<Instruction>> jobs, {
     this.paired = false,
+    bool inOrder = false,
   }) {
     for (int core = 0; core < jobs.length; core++) {
       final delay = switch (preset) {
@@ -155,7 +156,7 @@ class WorkloadRun {
         _record(core, b, thread: 1);
         continue;
       }
-      final schedule = _schedule(jobs[core], delay);
+      final schedule = _schedule(jobs[core], delay, inOrder);
       if (code != null) sandboxOps = List.unmodifiable(schedule);
       _record(core, schedule);
     }
@@ -279,11 +280,15 @@ class WorkloadRun {
 
   // Reserve the first open slot after the input is ready. Younger independent
   // work fills holes left by blocked consumers. Each load reads a sample 7.
-  static List<ScheduledOp> _schedule(List<Instruction> job, int delay) {
+  static List<ScheduledOp> _schedule(
+    List<Instruction> job,
+    int delay,
+    bool inOrder,
+  ) {
     final used = <int>{};
     final result = <ScheduledOp>[];
     for (final op in job) {
-      _reserve(result, op, delay, used);
+      _reserve(result, op, delay, used, inOrder: inOrder);
     }
     return result;
   }
@@ -292,8 +297,9 @@ class WorkloadRun {
     List<ScheduledOp> result,
     Instruction op,
     int delay,
-    Set<int> used,
-  ) {
+    Set<int> used, {
+    bool inOrder = false,
+  }) {
     // Only four instructions are visible at once in this teaching model.
     // The oldest must finish before its slot admits more work.
     var admitted = result.lastOrNull?.admitted ?? delay;
@@ -304,6 +310,8 @@ class WorkloadRun {
     var tick = op.dependent && input != null
         ? max(input.end, admitted)
         : admitted;
+    // Same inputs, admission window and capacity. Only bypass differs.
+    if (inOrder && input != null) tick = max(tick, input.start + 1);
     while (!used.add(tick)) {
       tick++;
     }

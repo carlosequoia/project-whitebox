@@ -5,6 +5,8 @@ import '../explorer/data.dart';
 import '../explorer/challenges.dart';
 import '../explorer/lessons.dart';
 import '../explorer/scene.dart';
+import '../explorer/workload.dart';
+import 'instruction_screen.dart';
 import 'lesson_screen.dart';
 import 'orbit_viewport.dart';
 import 'process_sheet.dart';
@@ -36,6 +38,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
 
   late final lessons = LessonSession();
   late final challenges = ChallengeSession();
+  List<Instruction>? program;
   bool _lighting = false;
 
   Widget _lightControls() => SizedBox(
@@ -201,7 +204,14 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                               child: const Text('SMT'),
                             ),
                           TextButton(
-                            onPressed: () => _open(const WorkloadScreen()),
+                            onPressed: () => _open(
+                              WorkloadScreen(
+                                program: program,
+                                onProgram: widget.refined
+                                    ? (value) => program = value
+                                    : null,
+                              ),
+                            ),
                             child: const Text('Workloads'),
                           ),
                           TextButton.icon(
@@ -476,6 +486,15 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 TextButton(
                   onPressed: () => scene.startTrace(load: !trace.load),
                   child: Text(trace.load ? 'Try ADD' : 'Try LD'),
+                ),
+                TextButton(
+                  onPressed: () => _open(
+                    InstructionScreen(
+                      program: program,
+                      onProgram: (value) => program = value,
+                    ),
+                  ),
+                  child: const Text('Lab'),
                 ),
                 IconButton(
                   tooltip: 'Previous step',

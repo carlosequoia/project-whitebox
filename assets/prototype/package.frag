@@ -17,7 +17,7 @@ uniform vec4 nickel;
 uniform vec4 maskInk;
 uniform vec4 silicon;
 uniform vec4 ceramic;
-uniform float refined; // 0 keeps the original 9.5 finish
+uniform float refined; // 0 keeps the original 9.5 comparison and 9.6 fallback
 uniform float pixelSize; // logical units per physical pixel
 uniform sampler2D atlas;
 out vec4 fragColor;
@@ -172,17 +172,35 @@ vec3 etchedDie(vec3 q,vec3 eye,vec4 die,vec3 base,float feather){
   float corner=1.-smoothstep(.005,.013+width,abs(middle-(io ? .105 : .13))*die.w*2.);
   vec2 block=floor(uv*grid);
   float details=1.-smoothstep(.008,.032,width);
-  float banks=step(.5,cell.x)*.048+step(.67,cell.y)*.039;
-  float traces=.036*cos((spine ? q.x : q.z)*152.)*details;
+  // Fade the smallest metal tracks before their pitch falls below a pixel.
+  vec2 aa=clamp(width*grid/(2.*die.zw),vec2(.001),vec2(.23));
+  float banks=smoothstep(.5-aa.x,.5+aa.x,cell.x)*.048+
+              smoothstep(.67-aa.y,.67+aa.y,cell.y)*.039;
+  vec2 trackCoord=spine ? q.xz : q.zx;
+  float traces=.032*cos(trackCoord.x*152.)*details;
+  float crossed=cos(trackCoord.y*97.+block.x)*.015;
+  traces+=crossed*details*smoothstep(.02,.06,min(border.x,border.y));
   vec3 film=.5+.5*cos(vec3(.4,2.25,4.45)+eye.y*7.+2.3*uv.x+1.6*uv.y+
                       dot(eye.xz,vec2(2.,-1.2))+.45*sin(pose.w));
-  vec3 color=base*.73+film*vec3(.33,.30,.35)+banks+traces;
-  color*=.82+.25*noise2(block);
+  vec3 color=base*.73+film*vec3(.30,.28,.32)+banks+traces;
+  float contrast=1.-smoothstep(.055,.22,max(aa.x,aa.y));
+  color*=mix(.945,.82+.25*noise2(block),contrast);
   if(spine) color=mix(color,vec3(.09,.56,.55),.33);
-  color=mix(color,vec3(.07,.13,.20),.79*lane);
+  color=mix(color,vec3(.07,.13,.20),.79*lane*contrast);
   color=mix(color,vec3(.92,.73,.39),.68*corner);
   float rim=min(die.z-abs(q.x),die.w-abs(q.z));
-  return mix(color,vec3(.64,.76,.83),.6*(1.-smoothstep(.005,.018+feather,rim)));
+  // A narrow reflected strip rolls across the passivation layer. Grazing
+  // views strengthen the reflection without obscuring the cache band.
+  vec2 axis=vec2(cos(pose.w),sin(pose.w));
+  float facing=clamp(eye.y,0.,1.);
+  float grazing=(1.-facing)*(1.-facing);
+  float sweep=dot(axis,q.xz*.59+eye.xz);
+  float strip=1.-smoothstep(.018,.15+width,abs(sweep-.22));
+  color=mix(color,vec3(.82,.93,1.),.09*grazing+strip*(.085+.10*grazing));
+  float edge=1.-smoothstep(.004,.018+feather,rim);
+  float oxide=1.-smoothstep(.016,.045+width,rim);
+  color*=1.-.18*oxide;
+  return mix(color,vec3(.64,.76,.83)+strip*.18,.66*edge);
 }
 
 vec4 shade(vec2 pixel) {

@@ -29,7 +29,10 @@ class ExplorerScene extends Game {
   }
 
   void _illuminate(Mesh target) {
-    if (target is SiliconMesh) target.lightOffset = _angle - defaultLight;
+    if (target is SiliconMesh) {
+      target.coated = refined;
+      target.lightOffset = _angle - defaultLight;
+    }
   }
 
   bool _disposed = false;

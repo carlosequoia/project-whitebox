@@ -100,6 +100,21 @@ class SiliconMesh extends Mesh {
       ],
       const [0, .31, .46, .49, .52, .69, 1],
     );
+  bool coated = false;
+  late final _film = Paint()
+    ..shader = Gradient.linear(
+      const Offset(-2.6, 0),
+      const Offset(2.6, 0),
+      const [
+        Color(0x03123357),
+        Color(0x239269dc),
+        Color(0x033459ab),
+        Color(0x2b77fafb),
+        Color(0x29fff2bb),
+        Color(0x03123357),
+      ],
+      const [0, .21, .38, .55, .68, 1],
+    );
   double _spread = 0;
   double lightOffset = 0;
   @override
@@ -308,6 +323,16 @@ class SiliconMesh extends Mesh {
     _art.routes.drawPulses(canvas, signalTime);
     canvas.save();
     canvas.clipPath(_finish, doAntiAlias: false);
+    if (coated) {
+      canvas.save();
+      canvas.rotate(.46 + lightOffset);
+      canvas.translate(
+        1.25 * math.sin(camera.yaw - lightOffset) + .8 * math.cos(camera.pitch),
+        0,
+      );
+      canvas.drawRect(const Rect.fromLTRB(-6, -6, 6, 6), _film);
+      canvas.restore();
+    }
     canvas.translate(
       1.6 * math.sin(camera.yaw + lightOffset),
       .6 * math.cos(camera.pitch),

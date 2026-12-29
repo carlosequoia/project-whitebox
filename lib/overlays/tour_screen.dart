@@ -43,7 +43,7 @@ class TourScreen extends StatefulWidget {
 
 class _TourState extends State<TourScreen> {
   final game = ExplorerScene(refined: true);
-  late int stop = widget.learning.toured ? 0 : widget.learning.checkpoint;
+  late int stop = widget.learning.checkpoint;
   Timer? timer;
 
   @override
@@ -93,8 +93,10 @@ class _TourState extends State<TourScreen> {
       }
     }
     if (next == _stops.length - 1) _pause();
-    widget.learning.checkpoint = next;
-    widget.learning.save();
+    if (widget.learning.checkpoint != next) {
+      widget.learning.checkpoint = next;
+      widget.learning.save();
+    }
     setState(() => stop = next);
   }
 
@@ -134,7 +136,7 @@ class _TourState extends State<TourScreen> {
         actions: [
           IconButton(
             tooltip: timer == null ? 'Auto-advance' : 'Pause tour',
-            onPressed: stop == 5 ? null : _toggle,
+            onPressed: stop == _stops.length - 1 ? null : _toggle,
             icon: Icon(timer == null ? Icons.play_arrow : Icons.pause),
           ),
         ],
@@ -178,7 +180,7 @@ class _TourState extends State<TourScreen> {
                         fit: BoxFit.scaleDown,
                         alignment: Alignment.centerLeft,
                         child: Text(
-                          '${stop + 1}/6 · ${_stops[stop].$1}',
+                          '${stop + 1}/${_stops.length} · ${_stops[stop].$1}',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 19,
@@ -200,8 +202,9 @@ class _TourState extends State<TourScreen> {
                           ),
                         ),
                       ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           TextButton(
                             style: TextButton.styleFrom(
@@ -227,7 +230,9 @@ class _TourState extends State<TourScreen> {
                               _pause();
                               _visit(stop + 1);
                             },
-                            child: Text(stop == 5 ? 'Finish' : 'Next'),
+                            child: Text(
+                              stop == _stops.length - 1 ? 'Finish' : 'Next',
+                            ),
                           ),
                         ],
                       ),

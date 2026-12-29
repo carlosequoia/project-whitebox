@@ -100,6 +100,44 @@ class Challenge {
   bool get solved => best != null && best! <= puzzle.target;
   String tile(int index) => tiles[_order[index]];
 
+  // Save tile IDs rather than labels. Several positions may have the same
+  // caption, and a restored order must contain each original tile once.
+  Map<String, Object> snapshot() => {
+    'order': [..._order],
+    'attempts': attempts,
+    'showResult': result != null,
+  };
+
+  void restore(Object? savedBest, Object? draft) {
+    final maximum = switch (puzzle) {
+      Puzzle.latency => baseline.cost, // The load starts last.
+      Puzzle.locality => tiles.length,
+      Puzzle.slots => tiles.length * 2,
+    };
+    if (savedBest is int &&
+        savedBest >= puzzle.target &&
+        savedBest <= maximum) {
+      best = savedBest;
+    }
+    if (draft is! Map) return;
+    if (draft['attempts'] case final int count when count >= 0) {
+      attempts = count;
+    }
+    final ids = draft['order'];
+    if (ids is! List ||
+        ids.length != _order.length ||
+        ids.any((id) => id is! int || id < 0 || id >= _order.length) ||
+        ids.toSet().length != _order.length) {
+      return;
+    }
+    _order.setAll(0, ids.cast<int>());
+    if (draft['showResult'] == true && attempts > 0) {
+      // Recompute the explanation from the simulator without logging a run.
+      result = puzzle.evaluate(_order);
+      if (best == null || result!.cost < best!) best = result!.cost;
+    }
+  }
+
   void tap(int index) {
     final first = selected;
     if (first == null) {

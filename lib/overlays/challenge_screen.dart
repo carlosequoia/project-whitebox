@@ -15,8 +15,8 @@ const _copy = TextStyle(
 );
 
 class ChallengeScreen extends StatefulWidget {
-  const ChallengeScreen({super.key, required this.session, this.onRun});
-  final VoidCallback? onRun;
+  const ChallengeScreen({super.key, required this.session, this.onChanged});
+  final VoidCallback? onChanged;
   final ChallengeSession session;
   @override
   State<ChallengeScreen> createState() => _ChallengeScreenState();
@@ -26,6 +26,35 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
   ChallengeSession get session => widget.session;
   Challenge get game => session.current;
   Puzzle get puzzle => game.puzzle;
+
+  void _change(VoidCallback action) {
+    setState(action);
+    widget.onChanged?.call();
+  }
+
+  Widget _controls() {
+    final run = FilledButton.icon(
+      onPressed: () => _change(game.run),
+      icon: const Icon(Icons.play_arrow),
+      label: const Text('Run'),
+    );
+    final reset = TextButton(
+      onPressed: () => _change(game.reset),
+      child: const Text('Reset order'),
+    );
+    if (MediaQuery.textScalerOf(context).scale(14) > 18) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [run, reset],
+      );
+    }
+    return Row(
+      children: [
+        Expanded(child: run),
+        reset,
+      ],
+    );
+  }
 
   Widget _strip({bool fixed = false}) => Row(
     children: [
@@ -55,7 +84,10 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
                     label: 'Position ${i + 1}',
                     selected: game.selected == i,
                     child: OutlinedButton(
-                      onPressed: () => setState(() => game.tap(i)),
+                      onPressed: () {
+                        setState(() => game.tap(i));
+                        if (game.selected == null) widget.onChanged?.call();
+                      },
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(horizontal: 2),
                         minimumSize: const Size(0, 48),
@@ -81,33 +113,44 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
 
   Widget _score(String label, int cost, Color color) => Padding(
     padding: const EdgeInsets.only(top: 6),
-    child: Row(
-      children: [
-        SizedBox(
-          width: 75,
-          child: Text(
-            label,
-            style: TextStyle(color: color, fontWeight: FontWeight.bold),
+    child: MediaQuery.textScalerOf(context).scale(14) > 18
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '$label $cost',
+                style: TextStyle(color: color, fontWeight: FontWeight.bold),
+              ),
+              _bar(cost, color),
+            ],
+          )
+        : Row(
+            children: [
+              SizedBox(
+                width: 75,
+                child: Text(
+                  label,
+                  style: TextStyle(color: color, fontWeight: FontWeight.bold),
+                ),
+              ),
+              Expanded(child: _bar(cost, color)),
+              SizedBox(
+                width: 34,
+                child: Text(
+                  '$cost',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(color: color),
+                ),
+              ),
+            ],
           ),
-        ),
-        Expanded(
-          child: LinearProgressIndicator(
-            value: cost / _scale,
-            minHeight: 8,
-            color: color,
-            backgroundColor: Colors.white,
-          ),
-        ),
-        SizedBox(
-          width: 34,
-          child: Text(
-            '$cost',
-            textAlign: TextAlign.end,
-            style: TextStyle(color: color),
-          ),
-        ),
-      ],
-    ),
+  );
+
+  Widget _bar(int cost, Color color) => LinearProgressIndicator(
+    value: cost / _scale,
+    minHeight: 8,
+    color: color,
+    backgroundColor: Colors.white,
   );
 
   int get _scale => game.result!.cost > game.baseline.cost
@@ -143,7 +186,7 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
           Text(puzzle.tip, style: _copy),
           if (won && session.solved < session.challenges.length)
             TextButton(
-              onPressed: () => setState(
+              onPressed: () => _change(
                 () => session.index = session.challenges.indexWhere(
                   (g) => !g.solved,
                 ),
@@ -207,7 +250,7 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
                               color: _green,
                             )
                           : null,
-                      onSelected: (_) => setState(() => session.index = i),
+                      onSelected: (_) => _change(() => session.index = i),
                     ),
                 ],
               ),
@@ -247,24 +290,7 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: FilledButton.icon(
-                              onPressed: () => setState(() {
-                                game.run();
-                                widget.onRun?.call();
-                              }),
-                              icon: const Icon(Icons.play_arrow),
-                              label: const Text('Run'),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () => setState(game.reset),
-                            child: const Text('Reset order'),
-                          ),
-                        ],
-                      ),
+                      _controls(),
                       if (game.best != null)
                         Text(
                           'Best ${game.best}  ·  Attempts ${game.attempts}',

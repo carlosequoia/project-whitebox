@@ -101,6 +101,7 @@ class _LessonScreenState extends State<LessonScreen> {
     summary = false;
     session.index = index;
     step = session.choice == null ? lesson.before : lesson.reveal;
+    widget.learning?.save();
   });
 
   Widget _progress() => Row(
@@ -367,7 +368,10 @@ class _LessonScreenState extends State<LessonScreen> {
                 labelStyle: TextStyle(
                   color: session.advanced == advanced ? Colors.white : _ink,
                 ),
-                onSelected: (_) => setState(() => session.advanced = advanced),
+                onSelected: (_) {
+                  setState(() => session.advanced = advanced);
+                  widget.learning?.save();
+                },
               ),
           ],
         ),
@@ -386,7 +390,6 @@ class _LessonScreenState extends State<LessonScreen> {
             TextButton.icon(
               onPressed: () {
                 session.answers.remove(session.index);
-                widget.learning?.save();
                 _select(session.index);
               },
               icon: const Icon(Icons.refresh),
@@ -441,7 +444,6 @@ class _LessonScreenState extends State<LessonScreen> {
       FilledButton(
         onPressed: () {
           session.answers.clear();
-          widget.learning?.save();
           _select(0);
         },
         child: const Text('Start again'),
@@ -461,11 +463,18 @@ class _LessonScreenState extends State<LessonScreen> {
         child: Text('CPU lessons', style: _title.copyWith(fontSize: 19)),
       ),
       actions: [
-        TextButton.icon(
-          onPressed: () => _open(const _Glossary()),
-          icon: const Icon(Icons.menu_book_outlined, size: 18),
-          label: const Text('Glossary'),
-        ),
+        if (MediaQuery.textScalerOf(context).scale(14) > 18)
+          IconButton(
+            tooltip: 'Glossary',
+            onPressed: () => _open(const _Glossary()),
+            icon: const Icon(Icons.menu_book_outlined),
+          )
+        else
+          TextButton.icon(
+            onPressed: () => _open(const _Glossary()),
+            icon: const Icon(Icons.menu_book_outlined, size: 18),
+            label: const Text('Glossary'),
+          ),
       ],
     ),
     body: SafeArea(
@@ -489,10 +498,10 @@ class _LessonScreenState extends State<LessonScreen> {
                             onPressed: () => _open(TourScreen(book)),
                             icon: const Icon(Icons.route_outlined),
                             label: Text(
-                              book.toured
-                                  ? 'Replay guided tour'
-                                  : book.checkpoint > 0
+                              book.checkpoint > 0
                                   ? 'Resume guided tour'
+                                  : book.toured
+                                  ? 'Replay guided tour'
                                   : 'Guided tour',
                             ),
                           ),
@@ -501,10 +510,35 @@ class _LessonScreenState extends State<LessonScreen> {
                               'Badges · ${book.badges.join(" · ")}',
                               style: const TextStyle(color: _mint),
                             ),
-                          if (!book.offlineSave)
-                            const Text(
-                              'Progress is available for this session only.',
-                            ),
+                          ValueListenableBuilder<SaveState>(
+                            valueListenable: book.storage,
+                            builder: (context, state, _) => switch (state) {
+                              SaveState.ready ||
+                              SaveState.saving => const SizedBox.shrink(),
+                              SaveState.writeFailed => Semantics(
+                                liveRegion: true,
+                                child: Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    const Text(
+                                      'Changes are only in this session.',
+                                    ),
+                                    TextButton.icon(
+                                      onPressed: book.save,
+                                      icon: const Icon(Icons.refresh),
+                                      label: const Text('Retry saving'),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SaveState.unavailable => const Text(
+                                'Local storage is unavailable. Progress stays in this session. Reopen the app to try again.',
+                              ),
+                              SaveState.unreadable => const Text(
+                                'Saved progress could not be read. The original record is untouched. New changes stay in this session.',
+                              ),
+                            },
+                          ),
                         ],
                         if (widget.challenges case final challenges?)
                           Padding(
@@ -515,7 +549,7 @@ class _LessonScreenState extends State<LessonScreen> {
                               onPressed: () => _open(
                                 ChallengeScreen(
                                   session: challenges,
-                                  onRun: widget.learning?.save,
+                                  onChanged: widget.learning?.save,
                                 ),
                               ),
                             ),

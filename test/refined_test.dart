@@ -4,6 +4,9 @@ import 'dart:ui';
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game1_betabuild/explorer/data.dart';
+import 'package:game1_betabuild/explorer/camera.dart';
+import 'package:game1_betabuild/explorer/prototype/package_model.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:game1_betabuild/explorer/refined_package.dart';
 import 'package:game1_betabuild/explorer/scene.dart';
 import 'package:game1_betabuild/main.dart';
@@ -11,6 +14,31 @@ import 'package:material_ui/material_ui.dart' show SizedBox, Slider;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'parallel rays and moving layers pick the nearest package surface',
+    () async {
+      final model = PackageModel.decode(
+        await rootBundle.load('assets/prototype/ryzen.glb'),
+      );
+      final camera = OrbitCamera()
+        ..yaw = 0
+        ..pitch = 0;
+      expect(model.hit(camera, 0, -.02, 0, 0, 0), 'Heat spreader');
+      expect(model.hit(camera, 0, .008, 0, 0, 0), 'Substrate');
+      expect(model.hit(camera, .4, 0, 0, 0, 0), isNull);
+      for (int i = 1; i <= 10; i++) {
+        final t = i / 10;
+        expect(
+          model.hit(camera, 0, -(2.2 * t + .23) / 15, 2.2 * t, -2.45 * t, 0),
+          'Heat spreader',
+        );
+        expect(
+          model.hit(camera, 0, (2.45 * t + .12) / 15, 2.2 * t, -2.45 * t, 0),
+          'Substrate',
+        );
+      }
+    },
+  );
   test('lighting eases along the short arc independently of frame rate', () {
     double aim(int steps) {
       final game = ExplorerScene(refined: true)

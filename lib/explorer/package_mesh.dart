@@ -11,7 +11,8 @@ class PackageMesh extends Mesh {
   void dispose() => _exposed?.dispose();
   double get lidLift => _shell.elevation;
   double get boardLift => elevation;
-  double get dieLift => _spread == 0 ? 0 : _silicon.elevation;
+  // Computing a lift must never instantiate the 1024² Canvas routing texture.
+  double get dieLift => math.max(elevation, -.21 * (1 - _spread));
   double get dieScale => 1;
   static final _shadowTints = List.generate(
     40,
@@ -26,7 +27,6 @@ class PackageMesh extends Mesh {
     elevation = _caps.elevation = -2.45 * drop;
     _shell.elevation = _recess.elevation = 2.2 * math.min(1, value * 1.12);
     // Keep the dies attached to the board until there is clearance.
-    if (value > 0) _silicon.elevation = math.max(elevation, -.21 * (1 - value));
   }
 
   final _outline = Path(),
@@ -307,6 +307,7 @@ class PackageMesh extends Mesh {
       if (_spread < .08) _recess.draw(canvas, camera);
       _caps.draw(canvas, camera);
       if (_spread >= .08) {
+        _silicon.elevation = dieLift;
         _silicon.signalTime = signalTime;
         _silicon.draw(canvas, camera);
         _recess.draw(canvas, camera);

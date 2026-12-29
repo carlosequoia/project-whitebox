@@ -29,6 +29,7 @@ class PackageModel {
   PackageModel._(this.parts, this.materials, this.byteLength);
 
   final Map<String, PackageInstance> parts;
+  late final _instances = parts.values.toList(growable: false);
   final List<double> materials;
   final int byteLength;
 
@@ -144,6 +145,10 @@ class PackageModel {
     ];
   }
 
+  // Match the shader's signed reciprocal for near-parallel slab tests.
+  static double _inverse(double x) =>
+      (x < 0 ? -1.0 : 1.0) / math.max(x.abs(), .000001);
+
   String? hit(
     OrbitCamera orbit,
     double u,
@@ -154,24 +159,32 @@ class PackageModel {
   ) {
     final c = math.cos(orbit.yaw), s = math.sin(orbit.yaw);
     final up = math.sin(orbit.pitch), f = math.cos(orbit.pitch);
-    final forward = Vector3(s * f, up, c * f);
-    final ray = Ray.originDirection(
-      forward * OrbitCamera.distance,
-      Vector3(c * u + s * up * v, -f * v, -s * u + c * up * v) - forward,
-    );
+    final x = s * f * OrbitCamera.distance;
+    final y = up * OrbitCamera.distance;
+    final z = c * f * OrbitCamera.distance;
+    final ix = _inverse(c * u + s * up * v - s * f);
+    final iy = _inverse(-f * v - up);
+    final iz = _inverse(-s * u + c * up * v - c * f);
     var best = double.infinity;
     PackageInstance? hit;
-    for (final part in parts.values) {
-      final center = part.center.clone();
-      center.y += switch (part.material) {
+    final instances = _instances;
+    for (int i = 0; i < instances.length; i++) {
+      final part = instances[i];
+      final lift = switch (part.material) {
         0 => lid,
         2 => die,
         _ => board,
       };
-      final distance = ray.intersectsWithAabb3(
-        Aabb3.centerAndHalfExtents(center, part.radius),
-      );
-      if (distance != null && distance >= 0 && distance < best) {
+      final tx = (part.center.x - x) * ix, rx = part.radius.x * ix.abs();
+      final tz = (part.center.z - z) * iz, rz = part.radius.z * iz.abs();
+      final near = math.max(tx - rx, tz - rz);
+      final far = math.min(tx + rx, tz + rz);
+      if (near >= far || near >= best) continue;
+      final ty = (part.center.y + lift - y) * iy, ry = part.radius.y * iy.abs();
+      final distance = math.max(near, ty - ry);
+      if (distance >= 0 &&
+          distance < best &&
+          distance < math.min(far, ty + ry)) {
         best = distance;
         hit = part;
       }

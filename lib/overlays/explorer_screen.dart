@@ -171,41 +171,55 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   constraints: BoxConstraints(
                     maxWidth: bounds.maxWidth - (widget.refined ? 56 : 34),
                   ),
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      children: [
-                        TextButton(
-                          onPressed: () => _open(
-                            LessonScreen(
-                              session: lessons,
-                              challenges: widget.refined ? challenges : null,
+                  child: TextButtonTheme(
+                    data: widget.refined && bounds.maxWidth < 360
+                        ? TextButtonThemeData(
+                            style: TextButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 5,
+                              ),
+                              minimumSize: const Size(44, 48),
                             ),
-                          ),
-                          child: const Text('Learn'),
-                        ),
-                        if (widget.refined)
+                          )
+                        : TextButtonTheme.of(context),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        children: [
                           TextButton(
-                            onPressed: () => _open(const SmtScreen()),
-                            child: const Text('SMT'),
+                            onPressed: () => _open(
+                              LessonScreen(
+                                session: lessons,
+                                challenges: widget.refined ? challenges : null,
+                              ),
+                            ),
+                            child: const Text('Learn'),
                           ),
-                        TextButton(
-                          onPressed: () => _open(const WorkloadScreen()),
-                          child: const Text('Workloads'),
-                        ),
-                        TextButton.icon(
-                          onPressed: () => showModalBottomSheet<void>(
-                            context: context,
-                            showDragHandle: true,
-                            isScrollControlled: true,
-                            useSafeArea: true,
-                            backgroundColor: Colors.white,
-                            builder: (_) => const SpecsSheet(),
+                          if (widget.refined)
+                            TextButton(
+                              onPressed: () => _open(const SmtScreen()),
+                              child: const Text('SMT'),
+                            ),
+                          TextButton(
+                            onPressed: () => _open(const WorkloadScreen()),
+                            child: const Text('Workloads'),
                           ),
-                          icon: const Icon(Icons.list_alt_rounded, size: 19),
-                          label: const Text('Specs'),
-                        ),
-                      ],
+                          TextButton.icon(
+                            onPressed: () => showModalBottomSheet<void>(
+                              context: context,
+                              showDragHandle: true,
+                              isScrollControlled: true,
+                              useSafeArea: true,
+                              backgroundColor: Colors.white,
+                              builder: (_) => const SpecsSheet(),
+                            ),
+                            icon: widget.refined && bounds.maxWidth < 320
+                                ? null
+                                : const Icon(Icons.list_alt_rounded, size: 19),
+                            label: const Text('Specs'),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -680,6 +694,10 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 ),
                 ConstrainedBox(
                   constraints: BoxConstraints(
+                    // Keep the core projection still as trace captions wrap.
+                    minHeight: scene.trace == null
+                        ? 0
+                        : MediaQuery.sizeOf(context).height * .30,
                     maxHeight: MediaQuery.sizeOf(context).height * .30,
                   ),
                   child: scene.flow == null

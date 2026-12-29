@@ -1,32 +1,42 @@
 part of 'meshes.dart';
 
-/// A single extruded perimeter with two recessed bays per side. The upper
-/// ring follows the same vertices, inset even at the concave corners.
-class PackageMesh extends Mesh {
-  static const _top = .47, _bottom = -.24;
-  final _shell = Mesh(), _recess = Mesh(), _caps = Mesh();
-  Mesh? _exposed;
-  Mesh get _silicon => _exposed ??= modelFor(Level.dies, includeBoard: false);
-  @override
-  void dispose() => _exposed?.dispose();
-  double get lidLift => _shell.elevation;
+/// Shared transforms for drawing, picking, labels and camera flights.
+abstract class PackageMesh extends Mesh {
+  double _lidLift = 0;
+  double get lidLift => _lidLift;
   double get boardLift => elevation;
   // Computing a lift must never instantiate the 1024² Canvas routing texture.
   double get dieLift => math.max(elevation, -.21 * (1 - _spread));
   double get dieScale => 1;
-  static final _shadowTints = List.generate(
-    40,
-    (i) => Color.fromARGB(119 - i * 3, 3, 31, 37),
-  );
   double _spread = 0;
   @override
   set spread(double value) {
     _spread = value;
     // Lift the lid first, then lower the populated substrate.
     final drop = (value - .12).clamp(0.0, .88) / .88;
-    elevation = _caps.elevation = -2.45 * drop;
-    _shell.elevation = _recess.elevation = 2.2 * math.min(1, value * 1.12);
-    // Keep the dies attached to the board until there is clearance.
+    elevation = -2.45 * drop;
+    _lidLift = 2.2 * math.min(1, value * 1.12);
+  }
+}
+
+/// A single extruded perimeter with two recessed bays per side. The upper
+/// ring follows the same vertices, inset even at the concave corners.
+class _CanvasPackage extends PackageMesh {
+  static const _top = .47, _bottom = -.24;
+  final _shell = Mesh(), _recess = Mesh(), _caps = Mesh();
+  Mesh? _exposed;
+  Mesh get _silicon => _exposed ??= modelFor(Level.dies, includeBoard: false);
+  @override
+  void dispose() => _exposed?.dispose();
+  static final _shadowTints = List.generate(
+    40,
+    (i) => Color.fromARGB(119 - i * 3, 3, 31, 37),
+  );
+  @override
+  set spread(double value) {
+    super.spread = value;
+    _caps.elevation = boardLift;
+    _shell.elevation = _recess.elevation = lidLift;
   }
 
   final _outline = Path(),
@@ -124,7 +134,7 @@ class PackageMesh extends Mesh {
     return out;
   }
 
-  PackageMesh() {
+  _CanvasPackage() {
     final lid = packageParts[0].name, substrate = packageParts[1].name;
     box(substrate, 0, -.12, 0, 4.5, .24, 4.5, 0x16655b, 0);
     // Copper tooling marks and short traces at the perimeter.

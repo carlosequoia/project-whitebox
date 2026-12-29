@@ -7,7 +7,7 @@ import 'overlays/explorer_screen.dart';
 
 Future<void> main() => launchExplorer();
 
-Future<void> launchExplorer({bool refined = false}) async {
+Future<void> launchExplorer({bool refined = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
   if (kProfileMode) reportFrameTimes();
@@ -15,7 +15,7 @@ Future<void> launchExplorer({bool refined = false}) async {
 }
 
 class MyApp extends StatelessWidget {
-  const MyApp({super.key, this.refined = false});
+  const MyApp({super.key, this.refined = true});
   final bool refined;
 
   @override

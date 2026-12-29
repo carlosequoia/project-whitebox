@@ -296,7 +296,7 @@ class Mesh {
   }
 }
 
-PackageMesh packageMesh() => PackageMesh();
+PackageMesh packageMesh() => _CanvasPackage();
 
 Mesh modelFor(Level level, {bool includeBoard = true}) =>
     level == Level.package ? packageMesh() : SiliconMesh(level, includeBoard);

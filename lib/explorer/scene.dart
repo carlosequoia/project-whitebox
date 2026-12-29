@@ -53,8 +53,8 @@ class ExplorerScene extends Game {
         ..pixelRatio = _density
         ..bounds = Rect.fromLTWH(0, 0, size.x, size.y);
       if (level == Level.package && !inFlight) {
-        mesh.dispose();
-        mesh = RefinedPackage(finish)
+        _mesh?.dispose();
+        _mesh = RefinedPackage(finish)
           ..spread = _spread * _spread * (3 - 2 * _spread);
       }
     } catch (error) {
@@ -70,7 +70,9 @@ class ExplorerScene extends Game {
 
   final orbit = OrbitCamera();
   Labels labels = Labels(packageParts);
-  Mesh mesh = packageMesh();
+  // A successful shader load needs no Canvas package geometry.
+  Mesh? _mesh;
+  Mesh get mesh => _mesh ??= packageMesh();
   final _shadow = Paint()
     ..color = const Color(0x3323374c)
     ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14);
@@ -380,7 +382,7 @@ class ExplorerScene extends Game {
     trace = null;
     _endFlight();
     final outgoing = _LevelFlight(mesh, orbit, anchor, reverse);
-    mesh = level == Level.package && _finish != null
+    _mesh = level == Level.package && _finish != null
         ? RefinedPackage(_finish!)
         : modelFor(level);
     expanded = restore?.expanded ?? false;
@@ -396,7 +398,7 @@ class ExplorerScene extends Game {
     _disposed = true;
     _finish?.dispose();
     _endFlight();
-    mesh.dispose();
+    _mesh?.dispose();
     labels.dispose();
     flow?.dispose();
     changed.dispose();

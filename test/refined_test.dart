@@ -4,6 +4,7 @@ import 'dart:ui';
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game1_betabuild/explorer/data.dart';
+import 'package:game1_betabuild/explorer/meshes.dart';
 import 'package:game1_betabuild/explorer/camera.dart';
 import 'package:game1_betabuild/explorer/prototype/package_model.dart';
 import 'package:flutter/services.dart' show rootBundle;
@@ -14,6 +15,48 @@ import 'package:material_ui/material_ui.dart' show SizedBox, Slider;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'default explorer keeps the compact toolbar and trace viewport stable',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(320, 480));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(const MyApp());
+      expect(find.byTooltip('Studio lighting'), findsOneWidget);
+      expect(tester.getSize(find.text('SMT')).height, greaterThan(12));
+      await tester.tap(find.text('Trace'));
+      await tester.pump();
+      final view = find.byType(GameWidget<ExplorerScene>);
+      final before = tester.getSize(view);
+      await tester.tap(find.byTooltip('Next step'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Next step'));
+      await tester.pump();
+      expect(tester.getSize(view), before);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(const MyApp(refined: false));
+      expect(find.byTooltip('Studio lighting'), findsNothing);
+      expect(find.text('Trace'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  test(
+    'Canvas and shader keep identical transforms while opening and closing',
+    () async {
+      final finish = await PackageFinish.load();
+      addTearDown(finish.dispose);
+      final shader = RefinedPackage(finish);
+      final canvas = packageMesh();
+      addTearDown(canvas.dispose);
+      for (final amount in [0.0, .08, .12, .61, 1.0, .75, .03, 0.0]) {
+        shader.spread = canvas.spread = amount;
+        expect(shader.lidLift, canvas.lidLift);
+        expect(shader.boardLift, canvas.boardLift);
+        expect(shader.dieLift, canvas.dieLift);
+      }
+    },
+  );
   test(
     'parallel rays and moving layers pick the nearest package surface',
     () async {

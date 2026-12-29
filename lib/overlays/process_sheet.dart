@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../explorer/data.dart';
 import '../explorer/stage_animation.dart';
+import 'pause_on_leave.dart';
 
 /// Inspect one transfer at a time without advancing the overview underneath.
 class ProcessSheet extends StatefulWidget {
@@ -18,7 +19,7 @@ class ProcessSheet extends StatefulWidget {
 }
 
 class _ProcessSheetState extends State<ProcessSheet>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, PauseOnLeave<ProcessSheet> {
   late int step = widget.initialStep;
   final diagram = StageAnimation();
   final phase = ValueNotifier(0);
@@ -54,6 +55,11 @@ class _ProcessSheetState extends State<ProcessSheet>
     clock
       ..reset()
       ..repeat();
+  }
+
+  @override
+  void pausePlayback() {
+    if (clock.isAnimating) setState(() => clock.stop());
   }
 
   @override

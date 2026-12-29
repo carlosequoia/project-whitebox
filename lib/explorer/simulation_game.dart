@@ -4,11 +4,12 @@ import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
+import 'game_lifecycle.dart';
 import 'simulation.dart';
 
 /// The network and issue chart share one clock. Seeking reuses the same
 /// snapshots and the fractional cycle determines packet and cursor positions.
-class SimulationGame extends Game {
+class SimulationGame extends Game with GameLifecycle {
   SimulationGame() {
     _prepareLabels();
   }

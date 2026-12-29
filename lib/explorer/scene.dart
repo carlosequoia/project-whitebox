@@ -10,12 +10,14 @@ import 'core_trace.dart';
 import 'data.dart';
 import 'labels.dart';
 import 'flow.dart';
+import 'game_lifecycle.dart';
 import 'meshes.dart';
 import 'refined_package.dart';
 
-class ExplorerScene extends Game {
-  ExplorerScene({this.refined = false});
+class ExplorerScene extends Game with GameLifecycle {
+  ExplorerScene({this.refined = false, this.loadFinish = PackageFinish.load});
   final bool refined;
+  final Future<PackageFinish> Function() loadFinish;
   PackageFinish? _finish;
   static const defaultLight = .63;
   double light = defaultLight;
@@ -46,7 +48,7 @@ class ExplorerScene extends Game {
   Future<void> onLoad() async {
     if (!refined) return;
     try {
-      final finish = await PackageFinish.load();
+      final finish = await loadFinish();
       if (_disposed) {
         finish.dispose();
         return;
@@ -55,20 +57,47 @@ class ExplorerScene extends Game {
         ..light = _angle
         ..pixelRatio = _density
         ..bounds = Rect.fromLTWH(0, 0, size.x, size.y);
-      if (level == Level.package && !inFlight) {
-        _mesh?.dispose();
-        _mesh = RefinedPackage(finish)
-          ..spread = _spread * _spread * (3 - 2 * _spread);
-      }
+      _useFinish();
     } catch (error) {
       debugPrint('Continuing with Canvas package: $error');
     }
   }
 
+  // A return can already be drawing the Canvas package when the shader
+  // becomes ready. Keep that mesh until the handoff has finished.
+  void _useFinish() {
+    final finish = _finish;
+    if (finish == null ||
+        _disposed ||
+        inFlight ||
+        level != Level.package ||
+        _mesh is RefinedPackage ||
+        (_mesh != null && _mesh is! PackageMesh)) {
+      return;
+    }
+    _mesh?.dispose();
+    _mesh = RefinedPackage(finish)
+      ..spread = _spread * _spread * (3 - 2 * _spread);
+  }
+
   @override
   void onGameResize(Vector2 size) {
     super.onGameResize(size);
-    _finish?.bounds = Rect.fromLTWH(0, 0, size.x, size.y);
+    final scale = orbit.resizeViewport(size.x, size.y);
+    if (scale != 1) {
+      _targetX *= scale;
+      _targetY *= scale;
+      final departing = _flight?.saved;
+      if (departing != null) {
+        departing.panX *= scale;
+        departing.panY *= scale;
+      }
+    }
+    final finish = _finish;
+    if (finish != null &&
+        (finish.bounds.width != size.x || finish.bounds.height != size.y)) {
+      finish.bounds = Rect.fromLTWH(0, 0, size.x, size.y);
+    }
   }
 
   final orbit = OrbitCamera();
@@ -83,6 +112,7 @@ class ExplorerScene extends Game {
   double _radius = 0;
   int touches = 0;
   double _time = 0;
+  double _idleLift = 1;
   bool spinning = true;
   bool reducedMotion = false;
   final changed = ValueNotifier(0);
@@ -99,8 +129,10 @@ class ExplorerScene extends Game {
       expanded && level == Level.package ? _layers : partsFor(level);
   _LevelFlight? _flight;
   void _endFlight() {
+    if (_flight == null) return;
     _flight?.previous.dispose();
     _flight = null;
+    _useFinish();
   }
 
   bool get inFlight => _flight != null;
@@ -133,6 +165,8 @@ class ExplorerScene extends Game {
 
   FlowTrace? flow;
   CoreTrace? trace;
+  ({_View view, _View? overview, Part? part, int? unit, CoreTrace? trace})?
+  _inspection;
 
   /// Recreate the real ancestry for a shortcut from the activity map.
   /// Neither the map nor its camera is reused as a parent pose.
@@ -207,10 +241,33 @@ class ExplorerScene extends Game {
 
   void showFlow(bool visible) {
     if (visible == (flow != null)) return;
-    trace = null;
-    flow?.dispose();
-    flow = visible ? FlowTrace() : null;
-    reset();
+    if (visible) {
+      // The cache-miss board has its own camera. Leave the model bookmark
+      // intact even when Reset View is used on that board.
+      if (trace?.playing ?? false) trace!.toggle();
+      _inspection = (
+        view: _View(this, destination: _remaining > 0),
+        overview: _overview,
+        part: selected,
+        unit: unit,
+        trace: trace,
+      );
+      trace = null;
+      flow = FlowTrace();
+      reset();
+      return;
+    }
+    flow!.dispose();
+    flow = null;
+    final saved = _inspection!;
+    _inspection = null;
+    if (expanded != saved.view.expanded) _setLayers(saved.view.expanded);
+    _resetPose(saved.view);
+    _overview = saved.overview;
+    _focus(saved.part, saved.unit);
+    trace = saved.trace;
+    if (trace != null) return _markTrace();
+    changed.value++;
   }
 
   bool _fitBoard = true;
@@ -361,8 +418,9 @@ class ExplorerScene extends Game {
       _overview = null;
       _focus(null);
       if (expanded != previous.expanded) _setLayers(previous.expanded);
-      _targetX = previous.x;
-      _targetY = previous.y;
+      final scale = orbit.scaleFrom(previous.span);
+      _targetX = previous.x * scale;
+      _targetY = previous.y * scale;
       _targetZoom = previous.zoom;
       _targetPitch = previous.pitch;
       _targetYaw = previous.yaw;
@@ -444,12 +502,13 @@ class ExplorerScene extends Game {
     _spread = expanded ? 1 : 0;
     mesh.spread = _spread;
     if (restore != null) {
+      final scale = orbit.scaleFrom(restore.span);
       orbit
         ..zoom = restore.zoom
         ..yaw = restore.yaw
         ..pitch = restore.pitch
-        ..panX = restore.x
-        ..panY = restore.y;
+        ..panX = restore.x * scale
+        ..panY = restore.y * scale;
       spinning = restore.spinning;
       return;
     }
@@ -520,6 +579,11 @@ class ExplorerScene extends Game {
     if (touches > 0) return;
     if (!inFlight && (trace?.tick(dt) ?? false)) _markTrace();
     if (!reducedMotion) _time += dt;
+    // Ease the decorative lift away during inspection. Otherwise the lid
+    // can repeatedly cross a label cutoff while the camera is stationary.
+    _idleLift = reducedMotion
+        ? 0
+        : (_idleLift + (spinning ? dt : -dt) / .3).clamp(0.0, 1.0);
     // Explicit simulation playback stays on its own clock. Only the
     // automatic camera, layer transitions and ambient motion are reduced.
     final motionDt = reducedMotion ? max(1.0, dt) : dt;
@@ -558,11 +622,10 @@ class ExplorerScene extends Game {
   @override
   void render(Canvas canvas) {
     final span = min(size.x, size.y);
-    orbit.prepare(
-      size.x,
-      size.y,
-      flow == null ? sin(_time * 1.55) * span * .012 : 0,
-    );
+    final bob = _idleLift == 0 || flow != null
+        ? 0.0
+        : sin(_time * 1.55) * span * .012 * _smooth(_idleLift);
+    orbit.prepare(size.x, size.y, bob);
     if (flow != null) {
       final fit = _fitBoard ? orbit.fitBoard(size.x, size.y) : 1.0;
       flow!.draw(canvas, orbit, span * fit);
@@ -593,14 +656,7 @@ class ExplorerScene extends Game {
     }
     final flight = _flight;
     if (flight != null) {
-      flight.draw(
-        canvas,
-        mesh,
-        orbit,
-        size.x,
-        size.y,
-        sin(_time * 1.55) * span * .012,
-      );
+      flight.draw(canvas, mesh, orbit, size.x, size.y, bob);
       return;
     }
     mesh.draw(canvas, orbit);
@@ -629,15 +685,16 @@ class ExplorerScene extends Game {
 double _smooth(double x) => x * x * x * (10 + x * (6 * x - 15));
 
 class _View {
-  _View(ExplorerScene scene)
-    : zoom = scene.orbit.zoom,
-      yaw = scene.orbit.yaw,
-      pitch = scene.orbit.pitch,
-      x = scene.orbit.panX,
-      y = scene.orbit.panY,
+  _View(ExplorerScene scene, {bool destination = false})
+    : span = scene.orbit.viewportSpan,
+      zoom = destination ? scene._targetZoom : scene.orbit.zoom,
+      yaw = destination ? scene._targetYaw : scene.orbit.yaw,
+      pitch = destination ? scene._targetPitch : scene.orbit.pitch,
+      x = destination ? scene._targetX : scene.orbit.panX,
+      y = destination ? scene._targetY : scene.orbit.panY,
       expanded = scene.expanded,
       spinning = scene.spinning;
-  final double zoom, yaw, pitch, x, y;
+  final double span, zoom, yaw, pitch, x, y;
   final bool expanded, spinning;
 }
 

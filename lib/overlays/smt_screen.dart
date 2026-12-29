@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/smt.dart';
+import 'pause_on_leave.dart';
 
 const _ink = Color(0xff122442),
     _blue = Color(0xff165be3),
@@ -16,7 +17,7 @@ class SmtScreen extends StatefulWidget {
 }
 
 class _SmtScreenState extends State<SmtScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, PauseOnLeave<SmtScreen> {
   Pairing pairing = Pairing.mixed;
   Placement placement = Placement.smt;
   late List<ThreadRun> runs = _compare();
@@ -47,6 +48,11 @@ class _SmtScreenState extends State<SmtScreen>
     clock.duration = Duration(milliseconds: run.steps.length * 950);
     clock.forward(from: step / run.steps.length);
     setState(() {});
+  }
+
+  @override
+  void pausePlayback() {
+    if (clock.isAnimating) _seek(step);
   }
 
   @override

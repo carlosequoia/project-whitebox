@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 
 import 'camera.dart';
 import 'data.dart';
+import 'game_lifecycle.dart';
 import 'heat_trace.dart';
 import 'meshes.dart';
 import 'workload.dart';
@@ -14,7 +15,7 @@ enum WorkloadView { activity, cache, thermal }
 
 /// A live pass over the delidded package. Painting and picking use the same
 /// perspective plane on top of the existing silicon mesh.
-class WorkloadGame extends Game {
+class WorkloadGame extends Game with GameLifecycle {
   WorkloadGame({this.live = false}) {
     resetView();
     // Keep routing clear of the die footprints. These marks sit on the
@@ -89,6 +90,12 @@ class WorkloadGame extends Game {
     revision.value++;
   }
 
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    orbit.resizeViewport(size.x, size.y);
+  }
+
   void resetView() {
     orbit
       ..reset()
@@ -98,10 +105,12 @@ class WorkloadGame extends Game {
   }
 
   void move(double dx, double dy, double scale, bool pan) {
+    final previous = orbit.zoom;
     orbit.zoom = (orbit.zoom * scale).clamp(.75, 3.5);
     if (pan) {
-      orbit.panX = (orbit.panX + dx).clamp(-size.x * .45, size.x * .45);
-      orbit.panY = (orbit.panY + dy).clamp(-size.y * .45, size.y * .45);
+      final ratio = orbit.zoom / previous;
+      orbit.panX = (orbit.panX * ratio + dx).clamp(-size.x * .45, size.x * .45);
+      orbit.panY = (orbit.panY * ratio + dy).clamp(-size.y * .45, size.y * .45);
     } else {
       orbit.yaw += dx * .009;
       orbit.pitch = (orbit.pitch - dy * .009).clamp(.65, 1.53);

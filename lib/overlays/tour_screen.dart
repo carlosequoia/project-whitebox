@@ -6,6 +6,7 @@ import '../explorer/data.dart';
 import '../explorer/learning.dart';
 import '../explorer/scene.dart';
 import 'orbit_viewport.dart';
+import 'pause_on_leave.dart';
 
 const _stops = [
   (
@@ -41,7 +42,7 @@ class TourScreen extends StatefulWidget {
   State<TourScreen> createState() => _TourState();
 }
 
-class _TourState extends State<TourScreen> {
+class _TourState extends State<TourScreen> with PauseOnLeave<TourScreen> {
   final game = ExplorerScene(refined: true);
   late int stop = widget.learning.checkpoint;
   Timer? timer;
@@ -116,6 +117,11 @@ class _TourState extends State<TourScreen> {
         );
       }
     });
+  }
+
+  @override
+  void pausePlayback() {
+    if (timer != null) setState(_pause);
   }
 
   @override

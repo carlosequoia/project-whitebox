@@ -16,6 +16,24 @@ class OrbitCamera {
   double get centerY => _cy;
   double get focal => _focal;
 
+  // Pan is measured in logical pixels, but focal length follows the shorter
+  // viewport side. Keep a point at the center fixed when that side changes.
+  double _span = 0;
+  double get viewportSpan => _span;
+  double scaleFrom(double previous) =>
+      previous > 0 && _span > 0 ? _span / previous : 1;
+
+  double resizeViewport(double width, double height) {
+    final next = min(width, height);
+    if (next <= 0 || !next.isFinite || next == _span) return 1;
+    final previous = _span;
+    _span = next;
+    final ratio = scaleFrom(previous);
+    panX *= ratio;
+    panY *= ratio;
+    return ratio;
+  }
+
   void prepare(double width, double height, double bob) {
     _sin = sin(yaw);
     _cos = cos(yaw);

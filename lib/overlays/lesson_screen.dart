@@ -9,6 +9,7 @@ import '../explorer/challenges.dart';
 import 'challenge_screen.dart';
 import '../explorer/lessons.dart';
 import 'simulation_screen.dart';
+import 'pause_on_leave.dart';
 
 const _ink = Color(0xff122442),
     _blue = Color(0xff165be3),
@@ -42,13 +43,19 @@ class LessonScreen extends StatefulWidget {
   State<LessonScreen> createState() => _LessonScreenState();
 }
 
-class _LessonScreenState extends State<LessonScreen> {
+class _LessonScreenState extends State<LessonScreen>
+    with PauseOnLeave<LessonScreen> {
   LessonSession get session => widget.session;
   Lesson get lesson => session.current;
   late int step = session.choice == null ? lesson.before : lesson.reveal;
   Timer? replay;
   bool summary = false;
   bool paused = false;
+
+  @override
+  void pausePlayback() {
+    if (replay != null) _toggleReplay();
+  }
 
   @override
   void dispose() {

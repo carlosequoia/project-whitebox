@@ -7,6 +7,7 @@ import 'package:flutter/painting.dart';
 
 import 'camera.dart';
 import 'data.dart';
+import 'game_lifecycle.dart';
 import 'instruction_lab.dart';
 import 'labels.dart';
 import 'meshes.dart';
@@ -14,7 +15,7 @@ import 'workload.dart';
 
 /// Replay the selected operation on the schematic. Route distances and
 /// animation phases carry no timing information about physical pipeline stages.
-class InstructionGame extends Game {
+class InstructionGame extends Game with GameLifecycle {
   InstructionGame(List<Instruction> code) : lab = InstructionLab(code) {
     resetView();
   }
@@ -34,6 +35,12 @@ class InstructionGame extends Game {
       _integer = [..._front, 5],
       _load = [..._front, 6, 8, 9],
       _l2 = [..._load, 10];
+
+  @override
+  void onGameResize(Vector2 size) {
+    super.onGameResize(size);
+    orbit.resizeViewport(size.x, size.y);
+  }
 
   void resetView() {
     orbit

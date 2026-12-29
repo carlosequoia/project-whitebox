@@ -25,8 +25,13 @@ class CacheAccess {
   final List<int?> slots;
 }
 
-/// Two sets with two ways each. Hits refresh recency without moving a line.
-List<CacheAccess> traceCache(List<int> lines) {
+enum Replacement { lru, fifo }
+
+/// Two sets with two ways each. Only LRU refreshes recency on a hit.
+List<CacheAccess> traceCache(
+  List<int> lines, {
+  Replacement policy = Replacement.lru,
+}) {
   final slots = List<int?>.filled(4, null);
   final oldest = [0, 2];
   final steps = <CacheAccess>[];
@@ -40,7 +45,9 @@ List<CacheAccess> traceCache(List<int> lines) {
     final victim = hit ? null : slots[slot];
     if (hit) hits++;
     slots[slot] = line;
-    oldest[set] = slot == base ? base + 1 : base;
+    if (!hit || policy == Replacement.lru) {
+      oldest[set] = slot == base ? base + 1 : base;
+    }
     steps.add(
       CacheAccess(line, slot, hit, victim, List.unmodifiable(slots), hits),
     );

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../explorer/simulation.dart';
 import '../explorer/simulation_game.dart';
 import 'experiments_sheet.dart';
+import 'policy_lab.dart';
 
 const _ink = Color(0xff112b4b),
     _blue = Color(0xff155ae2),
@@ -29,6 +30,26 @@ class _SimulationScreenState extends State<SimulationScreen> {
       backgroundColor: Colors.white,
       builder: (_) => ExperimentsSheet(game: game),
     );
+  }
+
+  Future<void> _policies() async {
+    if (game.run.playing) game.toggle();
+    game.pauseEngine();
+    try {
+      final run = await Navigator.of(context).push<CpuSimulation>(
+        MaterialPageRoute(builder: (_) => PolicyLab(game.run.source)),
+      );
+      if (mounted && run != null) {
+        game.configure(
+          input: run.input,
+          source: run.source,
+          prediction: run.predictTaken,
+        );
+        game.seek(run.resolution.toDouble());
+      }
+    } finally {
+      if (mounted) game.resumeEngine();
+    }
   }
 
   void _guide() {
@@ -242,6 +263,11 @@ class _SimulationScreenState extends State<SimulationScreen> {
       backgroundColor: Colors.white,
       foregroundColor: _ink,
       actions: [
+        IconButton(
+          tooltip: 'Policy lab',
+          onPressed: _policies,
+          icon: const Icon(Icons.insights),
+        ),
         IconButton(
           tooltip: 'Compare workloads',
           onPressed: _experiments,

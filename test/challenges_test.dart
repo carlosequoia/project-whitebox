@@ -5,6 +5,8 @@ import 'package:game1_betabuild/explorer/challenges.dart';
 import 'package:game1_betabuild/main.dart';
 import 'package:material_ui/material_ui.dart' show SizedBox;
 
+import 'support/learning_store.dart';
+
 void main() {
   test('each target is reachable and optimal across all legal tile orders', () {
     for (final p in Puzzle.values) {
@@ -73,6 +75,7 @@ void main() {
   testWidgets('reach a target from Learn and return after a resize', (
     tester,
   ) async {
+    useMemoryLearningStore(tester);
     await tester.binding.setSurfaceSize(const Size(320, 480));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(const MyApp(refined: true));

@@ -217,13 +217,11 @@ class _EditorState extends State<InstructionEditor> {
             ),
         ],
       ),
-      Row(
+      Wrap(
+        alignment: WrapAlignment.spaceBetween,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
-          Expanded(
-            child: Text(
-              '${code.length}/8 · ${preview?.frames.length ?? 0} ticks',
-            ),
-          ),
+          Text('${code.length}/8 · ${preview?.frames.length ?? 0} ticks'),
           TextButton(
             onPressed: () => setState(() {
               code

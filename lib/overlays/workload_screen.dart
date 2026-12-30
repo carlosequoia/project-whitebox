@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/workload.dart';
@@ -66,6 +67,14 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
           builder: (_) => InstructionScreen(program: program, onProgram: _save),
         ),
       );
+      if (!mounted) return;
+      // A loaded sandbox and the Lab share one sequence. Preserve the
+      // current timeline when viewing a preset or leaving the code alone.
+      final loaded = game.clock.run.code;
+      final edited = program;
+      if (loaded != null && edited != null && !listEquals(loaded, edited)) {
+        game.setRun(WorkloadRun.sandbox(edited));
+      }
     } finally {
       if (mounted) game.resumeEngine();
     }

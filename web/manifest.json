@@ -1,11 +1,11 @@
 {
-    "name": "game1_betabuild",
-    "short_name": "game1_betabuild",
+    "name": "CPU Explorer",
+    "short_name": "CPU Explorer",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "an experimental game focused on technical and rendering capabilities of using pure dart code (with flame library installed).",
+    "background_color": "#FFFFFF",
+    "theme_color": "#165BE3",
+    "description": "Explore the AMD Ryzen 9 9900X in 3D with interactive lessons and simulations.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

@@ -64,56 +64,65 @@ class _SimulationScreenState extends State<SimulationScreen> {
     );
   }
 
-  Widget _setup(CpuSimulation run) => Column(
-    children: [
-      Row(
-        children: [
-          const Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'Core A finds X in',
-                style: TextStyle(fontWeight: FontWeight.w600, color: _ink),
-              ),
-            ),
-          ),
-          for (final s in Source.values)
-            Padding(
-              padding: const EdgeInsets.only(left: 3),
-              child: TextButton(
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(42, 34),
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  foregroundColor: s == run.source ? Colors.white : _ink,
-                  backgroundColor: s == run.source ? _blue : _panel,
+  Widget _setup(CpuSimulation run) {
+    final separate = MediaQuery.textScalerOf(context).scale(14) > 18;
+    const label = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        'Core A finds X in',
+        style: TextStyle(fontWeight: FontWeight.w600, color: _ink),
+      ),
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (separate) label,
+        Row(
+          children: [
+            if (!separate) const Expanded(flex: 2, child: label),
+            for (final s in Source.values)
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.only(left: 3),
+                  child: TextButton(
+                    style: TextButton.styleFrom(
+                      minimumSize: const Size(42, 34),
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      foregroundColor: s == run.source ? Colors.white : _ink,
+                      backgroundColor: s == run.source ? _blue : _panel,
+                    ),
+                    onPressed: () => game.configure(source: s),
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(s.label),
+                    ),
+                  ),
                 ),
-                onPressed: () => game.configure(source: s),
-                child: Text(s.label),
+              ),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: _setting(
+                'X = ${run.input}',
+                () => game.configure(input: run.input == 7 ? 4 : 7),
               ),
             ),
-        ],
-      ),
-      Row(
-        children: [
-          Expanded(
-            child: _setting(
-              'X = ${run.input}',
-              () => game.configure(input: run.input == 7 ? 4 : 7),
+            const SizedBox(width: 6),
+            Expanded(
+              flex: 2,
+              child: _setting(
+                run.predictTaken ? 'Predict taken' : 'Predict not taken',
+                () => game.configure(prediction: !run.predictTaken),
+              ),
             ),
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            flex: 2,
-            child: _setting(
-              run.predictTaken ? 'Predict taken' : 'Predict not taken',
-              () => game.configure(prediction: !run.predictTaken),
-            ),
-          ),
-        ],
-      ),
-    ],
-  );
+          ],
+        ),
+      ],
+    );
+  }
 
   Widget _setting(String text, VoidCallback onPressed) => TextButton.icon(
     style: TextButton.styleFrom(
@@ -154,14 +163,19 @@ class _SimulationScreenState extends State<SimulationScreen> {
                 ),
               ),
               if (resolved != null)
-                Text(
-                  resolved == run.predictTaken ? 'Correct' : 'Mispredicted',
-                  style: TextStyle(
-                    color: resolved == run.predictTaken
-                        ? const Color(0xff007567)
-                        : const Color(0xffb43748),
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      resolved == run.predictTaken ? 'Correct' : 'Mispredicted',
+                      style: TextStyle(
+                        color: resolved == run.predictTaken
+                            ? const Color(0xff007567)
+                            : const Color(0xffb43748),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
                   ),
                 ),
             ],
@@ -294,25 +308,34 @@ class _SimulationScreenState extends State<SimulationScreen> {
               ),
               builder: (_, _, diagram) => Column(
                 children: [
-                  _setup(game.run),
-                  const SizedBox(height: 5),
                   Expanded(
-                    child: LayoutBuilder(
-                      builder: (_, constraints) {
-                        // Preserve readable chart text on compact screens.
-                        final minHeight = constraints.maxWidth < 340
-                            ? constraints.maxWidth * 1.10
-                            : 360.0;
-                        return SingleChildScrollView(
-                          child: SizedBox(
-                            height: constraints.maxHeight.clamp(
-                              minHeight,
-                              double.infinity,
-                            ),
-                            child: Center(child: diagram),
-                          ),
-                        );
-                      },
+                    child: CustomScrollView(
+                      slivers: [
+                        SliverToBoxAdapter(child: _setup(game.run)),
+                        // Let settings scroll out of the way on short phones
+                        // while keeping cycle navigation within reach.
+                        SliverLayoutBuilder(
+                          builder: (_, constraints) {
+                            final width = constraints.crossAxisExtent;
+                            final minimum = width < 340 ? width * 1.10 : 360.0;
+                            final available =
+                                constraints.viewportMainAxisExtent -
+                                constraints.precedingScrollExtent -
+                                5;
+                            return SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 5),
+                                child: SizedBox(
+                                  height: available < minimum
+                                      ? minimum
+                                      : available,
+                                  child: Center(child: diagram),
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
                     ),
                   ),
                   const FittedBox(

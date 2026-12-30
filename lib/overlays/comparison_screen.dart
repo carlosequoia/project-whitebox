@@ -176,20 +176,27 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                   color: _muted,
                                 ),
                                 const SizedBox(width: 7),
-                                const Text(
-                                  'Light',
-                                  style: TextStyle(color: _ink),
-                                ),
+                                if (MediaQuery.textScalerOf(context)
+                                        .scale(14) <=
+                                    18)
+                                  const Text(
+                                    'Light',
+                                    style: TextStyle(color: _ink),
+                                  ),
                                 Expanded(
-                                  child: Slider(
-                                    value: game.light,
-                                    min: -3.14,
-                                    max: 3.14,
-                                    activeColor: _blue,
-                                    onChanged: game.prototype
-                                        ? (value) =>
-                                              setState(() => game.light = value)
-                                        : null,
+                                  child: Semantics(
+                                    label: 'Light direction',
+                                    child: Slider(
+                                      value: game.light,
+                                      min: -3.14,
+                                      max: 3.14,
+                                      activeColor: _blue,
+                                      onChanged: game.prototype
+                                          ? (value) => setState(
+                                              () => game.light = value,
+                                            )
+                                          : null,
+                                    ),
                                   ),
                                 ),
                                 Text(

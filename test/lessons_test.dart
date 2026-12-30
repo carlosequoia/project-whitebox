@@ -6,6 +6,8 @@ import 'package:game1_betabuild/explorer/simulation.dart';
 import 'package:game1_betabuild/main.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/learning_store.dart';
+
 void main() {
   test('predictions reveal the corresponding cycle or cache access', () {
     final run = CpuSimulation();
@@ -48,6 +50,7 @@ void main() {
   });
 
   Future<void> open(WidgetTester tester, Size size) async {
+    useMemoryLearningStore(tester);
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = size;
     addTearDown(tester.view.resetPhysicalSize);

@@ -16,6 +16,8 @@ import 'package:game1_betabuild/explorer/workload_game.dart';
 import 'package:game1_betabuild/main.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/learning_store.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -137,6 +139,33 @@ void main() {
       }
     },
   );
+
+  test('the first pan or pinch starts at the visible How It Works scale', () {
+    final scene = ExplorerScene()..onGameResize(Vector2(320, 320));
+    addTearDown(scene.onDispose);
+    scene.showFlow(true);
+    draw(scene, .6);
+    final initial = scene.orbit.focal;
+    for (final factor in [1.0, 1.15, .95]) {
+      scene.reset();
+      draw(scene, .6);
+      expect(scene.orbit.focal, closeTo(initial, .001));
+      scene.move(83, 0, 1, false);
+      draw(scene, 0);
+      final focal = scene.orbit.focal;
+      final pan = scene.orbit.panX;
+      scene.move(4, -2, factor, true);
+      draw(scene, 0);
+      expect(scene.orbit.focal, closeTo(focal * factor, .001));
+      expect(scene.orbit.panX, closeTo(pan * factor + 4, .001));
+      scene.move(0, 0, 1.1, true);
+      draw(scene, 0);
+      expect(scene.orbit.focal, closeTo(focal * factor * 1.1, .001));
+      scene.selectStep(0);
+      draw(scene, .6);
+      expect(scene.orbit.focal, closeTo(initial, .001));
+    }
+  });
 
   test('How It Works borrows the viewport without losing selection, layers or trace', () {
     final scene = ExplorerScene(refined: true)..onGameResize(Vector2(320, 300));
@@ -310,6 +339,7 @@ void main() {
   testWidgets(
     'leaving the app pauses an automatic tour without skipping stops',
     (tester) async {
+      useMemoryLearningStore(tester);
       final book = Learning();
       await tester.pumpWidget(MyApp(learning: book));
       for (final target in [
@@ -330,6 +360,7 @@ void main() {
       await tester.tap(find.text('Next'));
       await tester.pump();
       expect(book.checkpoint, 1);
+      expect((await Learning.read()).checkpoint, 1);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

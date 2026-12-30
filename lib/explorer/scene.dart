@@ -637,7 +637,7 @@ class ExplorerScene extends Game with GameLifecycle {
         : sin(_time * 1.55) * span * .012 * _smooth(_idleLift);
     orbit.prepare(size.x, size.y, bob);
     if (flow != null) {
-      final fit = _fitBoard ? orbit.fitBoard(size.x, size.y) : 1.0;
+      final fit = orbit.fitBoard(size.x, size.y, refit: _fitBoard);
       flow!.draw(canvas, orbit, span * fit);
       return;
     }

@@ -126,6 +126,51 @@ void main() {
   );
 
   testWidgets(
+    'a stalled save can be retried and a late failure leaves the retry intact',
+    (tester) async {
+      final delayed = Completer<void>();
+      final writes = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        writes.add(call.arguments as String);
+        if (writes.length == 1) await delayed.future;
+        return null;
+      });
+      final book = Learning()..checkpoint = 1;
+      final first = book.save();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 5));
+      expect(book.storage.value, SaveState.writeFailed);
+      await first;
+      book.checkpoint = 2;
+      await book.save();
+      expect(book.storage.value, SaveState.ready);
+      delayed.completeError(PlatformException(code: 'late_failure'));
+      await tester.pump();
+      expect(book.storage.value, SaveState.ready);
+      expect(writes.map((s) => Learning.decode(s).checkpoint), [1, 2]);
+    },
+  );
+
+  test('unrecognized and oversized progress records stay read-only', () async {
+    var writes = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      writes++;
+      return null;
+    });
+    for (final json in [
+      '{"otherApp":true}',
+      '{"version":2,"answers":"invalid","drafts":false}',
+      jsonEncode({'checkpoint': 2, 'padding': ' ' * (64 * 1024)}),
+    ]) {
+      final book = Learning.decode(json);
+      expect(book.storage.value, SaveState.unreadable);
+      await book.save();
+      expect(book.storage.value, SaveState.unreadable);
+    }
+    expect(writes, 0);
+  });
+
+  testWidgets(
     'a stalled read allows launch and a late reply leaves the session intact',
     (tester) async {
       final pending = Completer<String?>();

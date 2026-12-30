@@ -67,11 +67,14 @@ class _InstructionScreenState extends State<InstructionScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
             child: Column(
               children: [
-                Text(
-                  plan.mode.label,
-                  style: TextStyle(
-                    color: active ? Colors.white : _ink,
-                    fontWeight: FontWeight.bold,
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    plan.mode.label,
+                    style: TextStyle(
+                      color: active ? Colors.white : _ink,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 FittedBox(
@@ -156,15 +159,14 @@ class _InstructionScreenState extends State<InstructionScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
             children: [
-              Expanded(
-                child: Text(
-                  '#${row + 1}  ${op.op.label}',
-                  style: const TextStyle(
-                    color: _blue,
-                    fontWeight: FontWeight.bold,
-                  ),
+              Text(
+                '#${row + 1}  ${op.op.label}',
+                style: const TextStyle(
+                  color: _blue,
+                  fontWeight: FontWeight.bold,
                 ),
               ),
               Text(
@@ -348,14 +350,13 @@ class _InstructionScreenState extends State<InstructionScreen> {
                     ),
                     Center(child: _controls()),
                     _detail(),
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
                       children: [
-                        Expanded(
-                          child: TextButton.icon(
-                            onPressed: () => _sheet(false),
-                            icon: const Icon(Icons.compare_arrows),
-                            label: const Text('Compare'),
-                          ),
+                        TextButton.icon(
+                          onPressed: () => _sheet(false),
+                          icon: const Icon(Icons.compare_arrows),
+                          label: const Text('Compare'),
                         ),
                         TextButton(
                           onPressed: lab.pinned == null
@@ -381,8 +382,24 @@ class _InstructionScreenState extends State<InstructionScreen> {
                     ),
                     const SizedBox(height: 8),
                     const Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [Text('Operation'), Text('Result')],
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: FittedBox(
+                            alignment: Alignment.centerLeft,
+                            fit: BoxFit.scaleDown,
+                            child: Text('Operation'),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: FittedBox(
+                            alignment: Alignment.centerRight,
+                            fit: BoxFit.scaleDown,
+                            child: Text('Result'),
+                          ),
+                        ),
+                      ],
                     ),
                     for (int i = 0; i < lab.code.length; i++) _row(i),
                     const Text(

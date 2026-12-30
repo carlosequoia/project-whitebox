@@ -189,27 +189,16 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
   );
 
   Future<void> _choosePart() async {
-    scene.pauseEngine();
-    try {
-      final choice = await showModalBottomSheet<PartChoice>(
-        context: context,
-        useSafeArea: true,
-        isScrollControlled: true,
-        showDragHandle: true,
-        backgroundColor: Colors.white,
-        constraints: const BoxConstraints(maxWidth: 560),
-        builder: (_) => PartSheet(
-          title: scene.expanded ? 'Exploded view' : _crumb(scene.trail.length),
-          parts: scene.parts,
-          selected: scene.selected,
-          unit: scene.unit,
-        ),
-      );
-      if (mounted && choice != null) {
-        scene.select(choice.part, index: choice.unit);
-      }
-    } finally {
-      if (mounted) scene.resumeEngine();
+    final choice = await _openSheet<PartChoice>(
+      PartSheet(
+        title: scene.expanded ? 'Exploded view' : _crumb(scene.trail.length),
+        parts: scene.parts,
+        selected: scene.selected,
+        unit: scene.unit,
+      ),
+    );
+    if (mounted && choice != null) {
+      scene.select(choice.part, index: choice.unit);
     }
   }
 
@@ -234,10 +223,15 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
         else if (widget.site case final site?)
           Row(
             children: [
-              TextButton.icon(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('Activity map'),
+              Flexible(
+                child: TextButton.icon(
+                  onPressed: () => Navigator.pop(context),
+                  icon: const Icon(Icons.arrow_back),
+                  label: const FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text('Activity map'),
+                  ),
+                ),
               ),
               Expanded(
                 child: FittedBox(
@@ -329,14 +323,8 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                             child: const Text('Workloads'),
                           ),
                           TextButton.icon(
-                            onPressed: () => showModalBottomSheet<void>(
-                              context: context,
-                              showDragHandle: true,
-                              isScrollControlled: true,
-                              useSafeArea: true,
-                              backgroundColor: Colors.white,
-                              builder: (_) => const SpecsSheet(),
-                            ),
+                            onPressed: () =>
+                                _openSheet<void>(const SpecsSheet()),
                             icon: widget.refined && bounds.maxWidth < 320
                                 ? null
                                 : const Icon(Icons.list_alt_rounded, size: 19),
@@ -479,7 +467,10 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   borderRadius: BorderRadius.circular(16),
                 ),
               ),
-              onPressed: () => scene.showFlow(flow),
+              onPressed: () {
+                if (flow && _lighting) setState(() => _lighting = false);
+                scene.showFlow(flow);
+              },
               icon: Icon(
                 flow ? Icons.route_outlined : Icons.view_in_ar_outlined,
                 size: 16,
@@ -510,18 +501,28 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     ),
   );
 
+  Future<T?> _openSheet<T>(Widget sheet) async {
+    scene.pauseEngine();
+    try {
+      return await showModalBottomSheet<T>(
+        context: context,
+        backgroundColor: Colors.white,
+        showDragHandle: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        constraints: const BoxConstraints(maxWidth: 560),
+        builder: (_) => sheet,
+      );
+    } finally {
+      if (mounted) scene.resumeEngine();
+    }
+  }
+
   void _inspect() {
     final flow = scene.flow!;
     if (flow.playing) scene.togglePlay();
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: Colors.white,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      constraints: const BoxConstraints(maxWidth: 560),
-      builder: (_) =>
-          ProcessSheet(initialStep: flow.step, onStep: scene.selectStep),
+    _openSheet<void>(
+      ProcessSheet(initialStep: flow.step, onStep: scene.selectStep),
     );
   }
 

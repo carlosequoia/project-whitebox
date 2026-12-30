@@ -9,6 +9,7 @@ import 'learning_device.dart' if (dart.library.js_interop) 'learning_web.dart';
 enum SaveState { ready, saving, writeFailed, unreadable, unavailable }
 
 class Learning {
+  static const _storageTimeout = Duration(seconds: 3);
   final lessons = LessonSession();
   final challenges = ChallengeSession();
   int checkpoint = 0;
@@ -46,6 +47,12 @@ class Learning {
   static Learning decode(String? json) {
     final book = Learning();
     if (json == null) return book;
+    // A complete progress record is under 1 KiB. Avoid parsing unrelated,
+    // unexpectedly large storage on the startup isolate.
+    if (json.length > 64 * 1024) {
+      book._state.value = SaveState.unreadable;
+      return book;
+    }
     // Keep the existing storage key. The original record had no version.
     Object? map;
     try {
@@ -57,7 +64,8 @@ class Learning {
     if (map is! Map ||
         (map.containsKey('version') &&
             map['version'] != 1 &&
-            map['version'] != 2)) {
+            map['version'] != 2) ||
+        !_hasProgress(map)) {
       book._state.value = SaveState.unreadable;
       return book;
     }
@@ -95,10 +103,23 @@ class Learning {
     return book;
   }
 
+  // A syntactically valid object may still belong to another schema.
+  // Accept partial legacy saves, but never replace an unrecognized record.
+  static bool _hasProgress(Map<Object?, Object?> map) =>
+      map['answers'] is List ||
+      map['best'] is List ||
+      map['drafts'] is Map ||
+      map['checkpoint'] is int ||
+      map['toured'] is bool ||
+      map['perfect'] is bool ||
+      map['lesson'] is int ||
+      map['advanced'] is bool ||
+      map['challenge'] is String;
+
   static Future<Learning> read() async {
     try {
       // A stalled platform handler must not block the first app screen.
-      return decode(await readLearning().timeout(const Duration(seconds: 3)));
+      return decode(await readLearning().timeout(_storageTimeout));
     } catch (_) {
       final book = Learning();
       book._state.value = SaveState.unavailable;
@@ -117,8 +138,8 @@ class Learning {
     return _writing ??= Future.microtask(_flush);
   }
 
-  // One platform call at a time. While a write is in progress only the most
-  // recent pending snapshot matters, including an intentional answer reset.
+  // Android serializes the channel on its own queue. Web storage writes
+  // synchronously. A missing reply must not keep the UI saving forever.
   Future<void> _flush() async {
     _state.value = SaveState.saving;
     var result = SaveState.ready;
@@ -126,7 +147,7 @@ class Learning {
       final snapshot = _pending!;
       _pending = null;
       try {
-        await writeLearning(snapshot);
+        await writeLearning(snapshot).timeout(_storageTimeout);
         result = SaveState.ready;
       } catch (_) {
         result = SaveState.writeFailed;

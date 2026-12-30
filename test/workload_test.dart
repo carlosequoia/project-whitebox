@@ -148,6 +148,60 @@ void main() {
     game.onDispose();
   });
 
+  testWidgets('Lab edits refresh a loaded sandbox and leave presets intact', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<void> frames() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pump();
+    }
+
+    Future<void> tap(String label) async {
+      await tester.ensureVisible(find.text(label));
+      await tester.pump();
+      await tester.tap(find.text(label));
+      await frames();
+    }
+
+    Future<void> edit(Instruction op) async {
+      await tap('Lab');
+      await tap('Edit');
+      await tap('Clear');
+      await tap(op.label);
+      await tap('Load sequence');
+      await tester.binding.handlePopRoute();
+      await frames();
+    }
+
+    await tester.pumpWidget(const MyApp());
+    await tester.pump();
+    await tap('Workloads');
+    final game = tester
+        .state<GameWidgetState<WorkloadGame>>(
+          find.byType(GameWidget<WorkloadGame>),
+        )
+        .currentGame;
+    final preset = game.clock.run;
+    game.seek(2);
+    await edit(Instruction.ram);
+    expect(game.clock.run, same(preset));
+    expect(game.clock.index, 2);
+    await tap('Sandbox');
+    await tap('Load sequence');
+    expect(game.clock.run.code, [Instruction.ram]);
+    game.seek(4);
+    await edit(Instruction.add);
+    expect(game.clock.run.code, [Instruction.add]);
+    expect(game.clock.index, 0);
+    expect(game.clock.last, 0);
+    await tap('Compare');
+    expect(find.text('Current · ADD +1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets(
     'workload controls survive resize and compare with a custom sequence',
     (tester) async {

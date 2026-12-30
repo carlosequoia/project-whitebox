@@ -97,9 +97,15 @@ class OrbitCamera {
     out[offset + 1] = _cy + (forward * _up - height * _forward) * scale;
   }
 
-  // Fit the full rotated board into the available space around the panned
-  // center. A manual zoom disables this until the next guided camera move.
-  double fitBoard(double width, double height) {
+  double _boardFit = 1;
+
+  // Manual gestures start from the last visible projection. Keep its scale
+  // for both geometry and labels until the next guided camera move.
+  double fitBoard(double width, double height, {bool refit = true}) {
+    if (!refit) {
+      _focal *= _boardFit;
+      return _boardFit;
+    }
     var fit = 1.0;
     for (int i = 0; i < 8; i++) {
       final x = i.isEven ? -3.26 : 3.26,
@@ -115,9 +121,9 @@ class OrbitCamera {
         fit = min(fit, ((v > 0 ? height - _cy : _cy) - 5) / v.abs());
       }
     }
-    fit = fit.clamp(.1, 1.0);
-    _focal *= fit;
-    return fit;
+    _boardFit = fit.clamp(.1, 1.0);
+    _focal *= _boardFit;
+    return _boardFit;
   }
 
   double get eyeHeight => (distance * _up - _y0) / max(_ys, .000001);
@@ -162,6 +168,7 @@ class OrbitCamera {
   }
 
   void reset() {
+    _boardFit = 1;
     yaw = -.58;
     pitch = .77;
     zoom = 1;

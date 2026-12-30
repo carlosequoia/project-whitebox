@@ -4,6 +4,8 @@ import 'package:game1_betabuild/explorer/learning.dart';
 import 'package:game1_betabuild/main.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'support/learning_store.dart';
+
 void main() {
   testWidgets(
     'offline progress uses the learning channel and tolerates unavailability',
@@ -48,6 +50,7 @@ void main() {
   testWidgets(
     'guided tour steps through both die branches and earns Explorer',
     (tester) async {
+      useMemoryLearningStore(tester);
       final book = Learning();
       await tester.binding.setSurfaceSize(const Size(320, 480));
       addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -70,6 +73,7 @@ void main() {
       await tap('Next');
       await tap('Finish');
       expect(book.toured, isTrue);
+      expect((await Learning.read()).toured, isTrue);
       expect(find.textContaining('Explorer'), findsWidgets);
       await tester.pumpWidget(const SizedBox.shrink());
     },

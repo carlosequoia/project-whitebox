@@ -261,7 +261,7 @@ class SiliconMesh extends Mesh {
 
   void _drawBody(Canvas canvas, OrbitCamera camera) {
     _body.elevation = elevation;
-    _body.draw(canvas, camera);
+    _body._drawLayer(canvas, camera, _stationary);
     if (_spread == 0 || camera.eyeHeight <= elevation + .137) return;
     canvas.save();
     camera.onPlane(canvas, elevation + .137);
@@ -309,12 +309,15 @@ class SiliconMesh extends Mesh {
   void dispose() {
     _texture?.dispose();
     _texture = null;
+    _body.dispose();
+    _base.dispose();
+    super.dispose();
   }
 
   void _drawRouting(Canvas canvas, OrbitCamera camera) {
     final rest = elevation;
     elevation = rest + _spread * 1.52;
-    super.draw(canvas, camera);
+    _drawLayer(canvas, camera, _stationary);
     elevation = rest;
     if (!patterned || camera.eyeHeight <= surface) return;
     canvas.save();
@@ -344,9 +347,35 @@ class SiliconMesh extends Mesh {
     canvas.restore();
   }
 
-  bool _below = false;
+  bool _below = false, _stationary = false;
+  double _yaw = 0, _pitch = 0, _cx = 0, _cy = 0, _focal = -1;
+  double _lastSpread = 0, _lastElevation = 0;
+
+  // Only the solid fills and rims are static. Keep pulses, lighting and
+  // focus live. Moving cameras and fitted level transitions draw directly.
+  void _checkProjection(OrbitCamera camera) {
+    _stationary =
+        !camera.framingLevel &&
+        camera.focal == _focal &&
+        camera.centerX == _cx &&
+        camera.centerY == _cy &&
+        camera.yaw == _yaw &&
+        camera.pitch == _pitch &&
+        elevation == _lastElevation &&
+        _spread == _lastSpread;
+    if (_stationary) return;
+    _focal = camera.framingLevel ? -1 : camera.focal;
+    _cx = camera.centerX;
+    _cy = camera.centerY;
+    _yaw = camera.yaw;
+    _pitch = camera.pitch;
+    _lastElevation = elevation;
+    _lastSpread = _spread;
+  }
+
   @override
   void draw(Canvas canvas, OrbitCamera camera) {
+    _checkProjection(camera);
     _below = camera.eyeHeight < elevation;
     if (_below) {
       _drawRouting(canvas, camera);

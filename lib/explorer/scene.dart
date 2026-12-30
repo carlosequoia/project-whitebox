@@ -47,6 +47,7 @@ class ExplorerScene extends Game with GameLifecycle {
   @override
   Future<void> onLoad() async {
     if (!refined) return;
+    final setup = kProfileMode ? (Stopwatch()..start()) : null;
     try {
       final finish = await loadFinish();
       if (_disposed) {
@@ -58,6 +59,15 @@ class ExplorerScene extends Game with GameLifecycle {
         ..pixelRatio = _density
         ..bounds = Rect.fromLTWH(0, 0, size.x, size.y);
       _useFinish();
+      if (setup != null) {
+        setup.stop();
+        final atlas = finish.atlas;
+        debugPrint(
+          'CPU Explorer • refined Dart setup ${setup.elapsedMicroseconds} us '
+          '• GLB ${finish.model.byteLength} bytes • atlas ${atlas.width}×${atlas.height} '
+          '• RGBA8 estimate ${atlas.width * atlas.height * 4} bytes',
+        );
+      }
     } catch (error) {
       debugPrint('Continuing with Canvas package: $error');
     }

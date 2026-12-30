@@ -15,6 +15,9 @@ class OrbitCamera {
   double get centerX => _cx;
   double get centerY => _cy;
   double get focal => _focal;
+  // During frameFrom the ordinary orbit angles no longer describe the
+  // projected board. Its independent depth and width scales are changing.
+  bool get framingLevel => _ys != 1;
 
   // Pan is measured in logical pixels, but focal length follows the shorter
   // viewport side. Keep a point at the center fixed when that side changes.

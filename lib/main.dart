@@ -11,7 +11,9 @@ Future<void> main() => launchExplorer();
 Future<void> launchExplorer({bool refined = true}) async {
   WidgetsFlutterBinding.ensureInitialized();
   await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  if (kProfileMode) reportFrameTimes();
+  if (kProfileMode) {
+    reportFrameTimes(label: refined ? 'Refined entry' : 'Canvas entry');
+  }
   runApp(
     MyApp(refined: refined, learning: refined ? await Learning.read() : null),
   );

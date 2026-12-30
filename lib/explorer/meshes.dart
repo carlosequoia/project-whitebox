@@ -23,7 +23,13 @@ class _Solid {
 class Mesh {
   double elevation = 0;
   double signalTime = 0;
-  void dispose() {}
+  Picture? _faces;
+  void _invalidateFaces() {
+    _faces?.dispose();
+    _faces = null;
+  }
+
+  void dispose() => _invalidateFaces();
   set spread(double value) {}
   double get surface => elevation + .2;
   final _parts = <_Solid>[];
@@ -221,6 +227,7 @@ class Mesh {
   }
 
   void scalePart(String id, double factor) {
+    if (_faces != null) _invalidateFaces();
     for (int j = 0; j < _parts.length; j++) {
       final p = _parts[j];
       if (p.id != id) continue;
@@ -231,7 +238,25 @@ class Mesh {
     }
   }
 
-  void draw(Canvas canvas, OrbitCamera camera) {
+  void draw(Canvas canvas, OrbitCamera camera) => _drawFaces(canvas, camera);
+
+  // Only static silicon layers opt in. Keep the projected vertices and
+  // face order for picking, and replay the same vector commands at any DPR.
+  void _drawLayer(Canvas canvas, OrbitCamera camera, bool stationary) {
+    if (!stationary) {
+      if (_faces != null) _invalidateFaces();
+      _drawFaces(canvas, camera);
+      return;
+    }
+    if (_faces == null) {
+      final recorder = PictureRecorder();
+      _drawFaces(Canvas(recorder), camera);
+      _faces = recorder.endRecording();
+    }
+    canvas.drawPicture(_faces!);
+  }
+
+  void _drawFaces(Canvas canvas, OrbitCamera camera) {
     // Insertion sort keeps the previous frame's nearly sorted order.
     for (var i = 0; i < _parts.length; i++) {
       final p = _parts[i];

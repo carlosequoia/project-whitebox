@@ -144,18 +144,16 @@ class WorkloadGame extends Game with GameLifecycle {
   }
 
   static const active = mint, waiting = lavender, idle = panel;
-  static final ramp = List.generate(5, (i) => Color.lerp(panel, sky, i / 4)!);
-  static final heatRamp = List.generate(
-    6,
-    (i) => Color.lerp(sky, lavender, i / 5)!,
-  );
-  static final _thermalColors = List.generate(
-    101,
-    (i) => Color.lerp(sky, lavender, i / 100)!,
-  );
+  static final _cache = [
+    for (int n = 0; n <= 4; n++) MetricScale.cache.at(n / 4),
+  ];
 
-  Color _heatColor(int zone) =>
-      _thermalColors[(heatTrace.sample(clock, zone) * 100).round()];
+  // One start per core and tick. Requests and replies can coincide, and
+  // memory service spans two ticks. Use the same range for every workload.
+  static const _trafficRange = 24.0;
+
+  Color _trafficColor(int count) =>
+      count == 0 ? idle : MetricScale.traffic.at(count / _trafficRange);
 
   final _routes = Path(), _pads = Path();
   final _tracePaint = Paint()
@@ -176,7 +174,8 @@ class WorkloadGame extends Game with GameLifecycle {
     ..style = PaintingStyle.stroke
     ..strokeWidth = .068;
   final _barPath = Path();
-  static const _badge = Rect.fromLTRB(-.43, -.995, .43, -.72),
+  static const _loadTrack = Rect.fromLTRB(-.39, -.779, .39, -.71);
+  static const _badge = Rect.fromLTRB(-.43, -1.02, .43, -.69),
       _die = Rect.fromLTRB(-.87, -.61, .87, .61),
       _tile = Rect.fromLTRB(-.19, -.18, .19, .18),
       _left = Rect.fromLTRB(-.19, -.18, 0, .18),
@@ -242,8 +241,9 @@ class WorkloadGame extends Game with GameLifecycle {
     double x,
     double y,
     double width,
-    double height,
-  ) {
+    double height, [
+    Color color = ink,
+  ]) {
     if (width <= 0 || height <= 0) return;
     _barPath
       ..reset()
@@ -252,7 +252,7 @@ class WorkloadGame extends Game with GameLifecycle {
       ..relativeLineTo(0, height)
       ..relativeLineTo(-width, 0)
       ..close();
-    canvas.drawPath(_barPath, _paint..color = ink);
+    canvas.drawPath(_barPath, _paint..color = color);
   }
 
   // Match the legend even in grayscale. A moving dot is active, a short
@@ -304,19 +304,14 @@ class WorkloadGame extends Game with GameLifecycle {
       } else {
         final state = frame.cores[core];
         if (thermal) {
-          _rect(canvas, _tile, _heatColor(core));
+          final heat = heatTrace.sample(clock, core);
+          _rect(canvas, _tile, MetricScale.heat.at(heat));
           _label(canvas, _numbers[core], 0, -.02, .21);
-          _meterBar(
-            canvas,
-            -.15,
-            .113,
-            .30 * heatTrace.sample(clock, core),
-            .04,
-          );
+          _meterBar(canvas, -.15, .113, .30 * heat, .04);
         } else if (view == WorkloadView.cache) {
           final first = min(4, state.l1), second = min(4, state.l2);
-          _rect(canvas, _left, ramp[first]);
-          _rect(canvas, _right, ramp[second]);
+          _rect(canvas, _left, _cache[first]);
+          _rect(canvas, _right, _cache[second]);
           _meterBar(canvas, -.007, -.18, .014, .36);
           _meterBar(canvas, -.155, .145 - .072 * first, .12, .072 * first);
           _meterBar(canvas, .035, .145 - .072 * second, .12, .072 * second);
@@ -338,10 +333,10 @@ class WorkloadGame extends Game with GameLifecycle {
     }
   }
 
-  void _link(Canvas canvas, int die, WorkloadFrame frame) {
+  void _link(Canvas canvas, int die, WorkloadFrame frame, Color lane) {
     canvas.save();
     canvas.translate(dies[die].x, 0);
-    _rect(canvas, _lane, thermal ? _heatColor(HeatTrace.fabric) : ink);
+    _rect(canvas, _lane, lane);
     for (int i = 0; i < 2; i++) {
       final count = i == 0 ? frame.requests[die] : frame.replies[die];
       final phase = clock.position - clock.index;
@@ -352,7 +347,8 @@ class WorkloadGame extends Game with GameLifecycle {
           i == 0 ? -.035 : .035,
           -.36 + .54 * (i == 0 ? t : 1 - t),
         );
-        _rect(canvas, _packet, i == 0 ? sky : mint);
+        _rect(canvas, _packet, i == 0 ? sky : MetricScale.traffic.colors.last);
+        canvas.drawRect(_packet, _edge);
         canvas.restore();
       }
     }
@@ -361,6 +357,32 @@ class WorkloadGame extends Game with GameLifecycle {
 
   @override
   Color backgroundColor() => panel;
+
+  void _dieLabel(Canvas canvas, WorkloadFrame frame, int die) {
+    final activity = view == WorkloadView.activity;
+    _rect(canvas, _badge, sky);
+    canvas.drawRect(_badge, _edge);
+    _label(canvas, _labels[die], 0, activity ? -.9 : -.855, .19);
+    if (!activity) return;
+
+    int running = frame.runningByDie[die];
+    if (!live) {
+      for (int i = 0; i < 6; i++) {
+        if (frame.cores[die * 6 + i].activity == Activity.active) running++;
+      }
+    }
+    final fraction = running / (live ? 12 : 6);
+    _rect(canvas, _loadTrack, panel);
+    _meterBar(
+      canvas,
+      _loadTrack.left,
+      _loadTrack.top,
+      _loadTrack.width * fraction,
+      _loadTrack.height,
+      MetricScale.utilization.at(fraction),
+    );
+    canvas.drawRect(_loadTrack, _edge);
+  }
 
   @override
   void render(Canvas canvas) {
@@ -376,43 +398,27 @@ class WorkloadGame extends Game with GameLifecycle {
     final frame = clock.frame;
     _rect(canvas, _io, panel);
     canvas.drawRect(_io, _edge);
-    _rect(
-      canvas,
-      _bus,
-      thermal
-          ? _heatColor(HeatTrace.fabric)
-          : frame.reads + frame.returns > 0
-          ? active
-          : idle,
-    );
+    final transfers = frame.reads + frame.returns;
+    final busLevel = thermal
+        ? heatTrace.sample(clock, HeatTrace.fabric)
+        : transfers / _trafficRange;
+    final busColor = thermal
+        ? MetricScale.heat.at(busLevel)
+        : _trafficColor(transfers);
+    final controllerHeat = thermal
+        ? heatTrace.sample(clock, HeatTrace.controller)
+        : 0.0;
+    _rect(canvas, _bus, busColor);
     _rect(
       canvas,
       _controller,
-      thermal
-          ? _heatColor(HeatTrace.controller)
-          : frame.io > 0
-          ? active
-          : idle,
+      thermal ? MetricScale.heat.at(controllerHeat) : _trafficColor(frame.io),
     );
     canvas.drawRect(_bus, _edge);
     canvas.drawRect(_controller, _edge);
+    _meterBar(canvas, -1.33, .544, 2.66 * busLevel, .04);
     if (thermal) {
-      _meterBar(
-        canvas,
-        -1.33,
-        .544,
-        2.66 * heatTrace.sample(clock, HeatTrace.fabric),
-        .04,
-      );
-      _meterBar(
-        canvas,
-        -1.33,
-        1.31,
-        2.66 * heatTrace.sample(clock, HeatTrace.controller),
-        .04,
-      );
-    } else if (frame.reads + frame.returns > 0) {
-      _meterBar(canvas, -1.33, .544, 2.66, .025);
+      _meterBar(canvas, -1.33, 1.31, 2.66 * controllerHeat, .04);
     }
     // One light per in-flight I/O service, up to twelve per side.
     for (int i = 0; !thermal && i < min(24, frame.io); i++) {
@@ -425,30 +431,24 @@ class WorkloadGame extends Game with GameLifecycle {
     _label(canvas, _labels[4], 0, .91, .2);
     _label(canvas, _labels[5], 0, 1.18, .18);
     for (int d = 0; d < 2; d++) {
-      _link(canvas, d, frame);
+      _link(canvas, d, frame, thermal ? busColor : ink);
       canvas.save();
       canvas.translate(dies[d].x, dies[d].z);
       _rect(canvas, _die, panel);
       canvas.drawRect(_die, _edge);
-      _rect(canvas, _badge, sky);
-      canvas.drawRect(_badge, _edge);
-      _label(canvas, _labels[d], 0, -.86, .2);
+      _dieLabel(canvas, frame, d);
       _label(canvas, _labels[2], -.64, 0, .19);
+      // In heat mode all six marks share one L3 measurement for the die.
+      final l3Heat = thermal ? heatTrace.sample(clock, HeatTrace.l3 + d) : 0.0;
+      final l3Color = thermal ? MetricScale.heat.at(l3Heat) : null;
       // Six L3 contributions, in local core order, not physical banks.
       for (int c = 0; c < 6; c++) {
         canvas.save();
         canvas.translate(-.34 + c * .197, 0);
-        _rect(
-          canvas,
-          _bank,
-          thermal
-              ? _heatColor(HeatTrace.l3 + d)
-              : ramp[min(4, frame.cores[d * 6 + c].l3)],
-        );
+        final count = min(4, frame.cores[d * 6 + c].l3);
+        _rect(canvas, _bank, l3Color ?? _cache[count]);
         canvas.drawRect(_bank, _edge);
-        final amount = thermal
-            ? heatTrace.sample(clock, HeatTrace.l3 + d)
-            : min(4, frame.cores[d * 6 + c].l3) / 4;
+        final amount = thermal ? l3Heat : count / 4;
         _meterBar(canvas, -.038, .09 - .18 * amount, .076, .18 * amount);
         canvas.restore();
       }

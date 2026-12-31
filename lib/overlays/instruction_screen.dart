@@ -405,6 +405,7 @@ class _Comparison extends StatelessWidget {
     String b, {
     bool selected = false,
     bool heading = false,
+    bool slots = false,
   }) => Container(
     padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
     decoration: BoxDecoration(
@@ -413,19 +414,36 @@ class _Comparison extends StatelessWidget {
     ),
     child: Row(
       children: [
-        for (final text in [label, a, b])
+        for (final (index, text) in [label, a, b].indexed)
           Expanded(
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: ink,
-                fontWeight: selected || heading
-                    ? FontWeight.bold
-                    : FontWeight.normal,
-                decoration: selected ? TextDecoration.underline : null,
-                fontSize: 13,
-              ),
+            child: Column(
+              children: [
+                Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: ink,
+                    fontWeight: selected || heading
+                        ? FontWeight.bold
+                        : FontWeight.normal,
+                    decoration:
+                        selected || (heading && index - 1 == lab.mode.index)
+                        ? TextDecoration.underline
+                        : null,
+                    fontSize: 13,
+                  ),
+                ),
+                if (slots && index > 0)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(6, 4, 6, 0),
+                    child: MetricBar(
+                      value: lab.plans[index - 1].utilization / 100,
+                      scale: index - 1 == lab.mode.index
+                          ? MetricScale.utilization
+                          : null,
+                    ),
+                  ),
+              ],
             ),
           ),
       ],
@@ -459,7 +477,12 @@ class _Comparison extends StatelessWidget {
             ),
             _line('Strategy', a.mode.label, b.mode.label, heading: true),
             _line('Ticks', '${a.ticks}', '${b.ticks}'),
-            _line('Slots used', '${a.utilization}%', '${b.utilization}%'),
+            _line(
+              'Slots used',
+              '${a.utilization}%',
+              '${b.utilization}%',
+              slots: true,
+            ),
             _line('Unused', '${a.unused}', '${b.unused}'),
             _line('Result', '${a.result}', '${b.result}'),
             const Text(

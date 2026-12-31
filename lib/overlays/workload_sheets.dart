@@ -70,19 +70,23 @@ class WorkloadGuide extends StatelessWidget {
       ),
     ...const [
       Text(
-        'The down arrow counts requests to the I/O die. The up arrow counts replies. I/O counts requests being serviced. After misses in L1, L2 and L3, data from RAM can pass through the L3 interface without filling L3.',
+        'On the activity map, the blue bar under each CCD name shows the share of active threads in Live or active cores in Workloads.',
+        style: _body,
+      ),
+      Text(
+        'The down arrow counts requests to the I/O die. The up arrow counts replies. I/O counts requests being serviced. The Fabric bar and I/O marks show traffic on a scale of 0 to 24 per tick. After misses in L1, L2 and L3, data from RAM can pass through the L3 interface without filling L3.',
         style: _body,
       ),
       Divider(),
       Text('Simulated heat', style: _heading),
       Text(
-        'The bars track recent core activity, L3 touches, transfers and memory service. The bars get shorter as activity slows. These are illustrative weights with no temperature units. Tap Heat again to restore the activity map.',
+        'Blue means cool, cyan means warmer and yellow means hot. Longer bars show more heat. The model uses recent core activity, L3 touches, transfers and memory service. The scale stays fixed across workloads and has no temperature units. Tap Heat again to restore the activity map.',
         style: _body,
       ),
       Divider(),
       Text('Cache map', style: _heading),
       Text(
-        'The two halves of each site count L1 and L2 touches over four ticks. The six L3 bars on each die show traffic by core in number order. A lookup counts once at each level it checks. A return from RAM adds one touch at all three levels. A full bar means four or more touches.',
+        'The two halves of each site count L1 and L2 touches over four ticks. The six L3 bars on each die show traffic by core in number order. A lookup counts once at each level it checks. A return from RAM adds one touch at all three levels. A full bar on a teal tile means four or more touches.',
         style: _body,
       ),
     ],
@@ -108,19 +112,38 @@ class WorkloadComparison extends StatefulWidget {
 class _ComparisonState extends State<WorkloadComparison> {
   late WorkloadRun a = widget.baseline;
 
-  Widget _row(String label, Object left, Object right, {bool heading = false}) {
-    Widget cell(Object value) => Expanded(
+  Widget _row(
+    String label,
+    Object left,
+    Object right, {
+    bool heading = false,
+    bool activity = false,
+  }) {
+    Widget cell(Object value, WorkloadRun run) => Expanded(
       flex: 3,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 2),
-        child: Text(
-          '$value',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: value is String ? 12 : 15,
-            fontWeight: FontWeight.bold,
-            color: ink,
-          ),
+        child: Column(
+          children: [
+            Text(
+              '$value',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: value is String ? 12 : 15,
+                fontWeight: FontWeight.bold,
+                color: ink,
+              ),
+            ),
+            if (activity) ...[
+              const SizedBox(height: 4),
+              MetricBar(
+                scale: MetricScale.utilization,
+                value: run.active / (12 * run.frames.length),
+                label:
+                    '${run.active} active out of ${12 * run.frames.length} core-ticks',
+              ),
+            ],
+          ],
         ),
       ),
     );
@@ -140,8 +163,8 @@ class _ComparisonState extends State<WorkloadComparison> {
                   : _body,
             ),
           ),
-          cell(left),
-          cell(right),
+          cell(left, a),
+          cell(right, widget.current),
         ],
       ),
     );
@@ -174,7 +197,7 @@ class _ComparisonState extends State<WorkloadComparison> {
       _row('Workload', a.title, b.title),
       _row('Elapsed ticks', a.frames.length, b.frames.length),
       _row('Operations', a.operations, b.operations),
-      _row('Active', a.active, b.active),
+      _row('Active', a.active, b.active, activity: true),
       _row('Memory wait', a.memory, b.memory),
       _row('Input wait', a.dependency, b.dependency),
       _row('RAM reads', a.reads, b.reads),
@@ -190,7 +213,7 @@ class _ComparisonState extends State<WorkloadComparison> {
           style: _body,
         ),
       const Text(
-        'Active and waiting totals count core-ticks across all twelve cores. A ready operation counts once per tick it waits for an issue slot. Jobs differ in size, so elapsed ticks alone cannot rank performance.',
+        'Active and waiting totals count core-ticks across all twelve cores. The blue bars show the active share of available core-ticks. A ready operation counts once per tick it waits for an issue slot. Jobs differ in size, so elapsed ticks alone cannot rank performance.',
         style: _body,
       ),
       FilledButton(

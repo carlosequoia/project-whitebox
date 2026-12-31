@@ -402,11 +402,11 @@ class _Guide extends StatelessWidget {
           for (final entry in const [
             (
               '1  Change the load',
-              'Both cores read X. Choose the closest copy for Core A. Core B starts cold. An underline beneath a cache label means it holds the line. Try RAM and L1 and compare how long MUL waits.',
+              'Both cores read X. Choose the closest copy for Core A. Core B starts cold. An underline beneath a cache label means it holds the line. A cross marks a lookup miss. Try RAM and L1 and compare how long MUL waits.',
             ),
             (
               '2  Follow the instructions',
-              'Core A loads X into R1. An independent ADD makes R2 = 5. MUL needs both registers. After decode, dispatch puts work in the scheduler. Waiting means an operand is missing. Ready results can feed other instructions before retiring in order.',
+              'The bar beside CORE A shows how many of the seven instructions are running. Core A loads X into R1. An independent ADD makes R2 = 5. MUL needs both registers. After decode, dispatch puts work in the scheduler. Waiting means an operand is missing. Ready results can feed other instructions before retiring in order.',
             ),
             (
               '3  Check the branch',

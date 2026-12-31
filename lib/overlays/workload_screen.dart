@@ -225,24 +225,31 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
     ],
   );
 
-  Widget _scale(List<Color> colors) => Row(
-    children: [
-      for (final (i, color) in colors.indexed)
-        Container(
-          width: 19,
-          height: 17,
-          alignment: Alignment.bottomCenter,
-          decoration: BoxDecoration(
-            color: color,
-            border: Border.all(color: ink, width: .7),
-          ),
-          child: SizedBox(
-            height: 13 * i / (colors.length - 1),
-            width: 6,
-            child: const ColoredBox(color: ink),
-          ),
+  Widget _scale(MetricScale scale) => SizedBox(
+    width: 112,
+    height: 17,
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        MetricBar(scale: scale, value: 1),
+        // Increasing marks repeat the length cue used on the map.
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            for (int i = 0; i < 5; i++)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: SizedBox(
+                  width: 3,
+                  height: 2 + i * 2.5,
+                  child: const ColoredBox(color: ink),
+                ),
+              ),
+          ],
         ),
-    ],
+      ],
+    ),
   );
 
   Widget _legend(WorkloadFrame frame) => FittedBox(
@@ -256,7 +263,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               const Text("Cool"),
-              _scale(WorkloadGame.heatRamp),
+              _scale(MetricScale.heat),
               const Text("Hot"),
             ]
           : game.view == WorkloadView.cache
@@ -266,7 +273,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               const Text('0'),
-              _scale(WorkloadGame.ramp),
+              _scale(MetricScale.cache),
               const Text('4+ touches'),
             ]
           : widget.live

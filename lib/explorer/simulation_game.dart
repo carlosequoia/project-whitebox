@@ -48,8 +48,17 @@ class SimulationGame extends Game with GameLifecycle {
   }
 
   static const width = 360.0, height = 404.0;
-  static const _messageColors = [sky, butter, pink, mint];
+  static final _messageColors = [
+    sky,
+    MetricScale.traffic.colors.last,
+    pink,
+    mint,
+  ];
   static const _messageLabels = ['Read', 'Data', 'Invalidate', 'Ack'];
+  static final _runningLabels = List.generate(
+    Op.values.length + 1,
+    (i) => '$i running',
+  );
   static const _states = [
     '—',
     'Fetch',
@@ -136,7 +145,13 @@ class SimulationGame extends Game with GameLifecycle {
     }
     add('Spec.');
     add('?');
-    for (final word in ['CORE A', 'STATE', 'VALUE', 'CYCLES']) {
+    for (final word in [
+      'CORE A',
+      'STATE',
+      'VALUE',
+      'CYCLES',
+      ..._runningLabels,
+    ]) {
       add(word, 10);
     }
     _outputs = [];
@@ -336,11 +351,18 @@ class SimulationGame extends Game with GameLifecycle {
       c.translate(p.dx, p.dy);
       final shape = core || i == 4 || i == 5 ? _core : _node;
       double stroke = 1.35;
+      bool miss = false;
       for (int j = 0; j < cycle.transfers.length; j++) {
         final packet = cycle.transfers[j];
         if (packet.to.index != i && packet.from.index != i) continue;
         packets |= 1 << packet.kind.index;
         final incoming = packet.to.index == i;
+        if (incoming &&
+            packet.kind == Packet.request &&
+            (cacheA || cacheB) &&
+            !valid) {
+          miss = true;
+        }
         stroke = max(
           stroke,
           2.4 + (incoming ? run.fraction : 1 - run.fraction),
@@ -350,7 +372,9 @@ class SimulationGame extends Game with GameLifecycle {
         shape,
         _paint
           ..style = PaintingStyle.fill
-          ..color = valid
+          ..color = miss
+              ? pink
+              : valid
               ? mint
               : stroke > 2
               ? butter
@@ -364,6 +388,10 @@ class SimulationGame extends Game with GameLifecycle {
           ..color = ink,
       );
       if (valid) _line(c, -9, 7, 9, 7, ink, 2);
+      if (miss) {
+        _line(c, 8, -10, 14, -4, ink, 1.6);
+        _line(c, 8, -4, 14, -10, ink, 1.6);
+      }
       c.restore();
       _word(
         c,
@@ -409,6 +437,26 @@ class SimulationGame extends Game with GameLifecycle {
 
   void _timeline(Canvas c, Cycle cycle) {
     _word(c, 'CORE A', 6, 228, left: true);
+    // Count the rows in the model, independent of the number of real units.
+    int running = 0;
+    for (int i = 0; i < cycle.states.length; i++) {
+      if (cycle.states[i] == StateAtCycle.run) running++;
+    }
+    final share = running / cycle.states.length;
+    _word(c, _runningLabels[running], 86, 226);
+    _line(c, 57, 233, 115, 233, ink, .6);
+    if (running > 0) {
+      _line(c, 57, 233, 57 + 58 * share, 233, ink, 4);
+      _line(
+        c,
+        57,
+        233,
+        57 + 58 * share,
+        233,
+        MetricScale.execution.at(share),
+        2.5,
+      );
+    }
     _word(c, 'STATE', 155, 228);
     _word(c, 'VALUE', 207, 228);
     _word(c, 'CYCLES', 295, 228);

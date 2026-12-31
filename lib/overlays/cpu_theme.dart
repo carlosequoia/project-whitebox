@@ -327,6 +327,49 @@ ThemeData _theme() {
   );
 }
 
+/// A quantity with a known range. Cover the unused end of the full gradient
+/// so a half-filled bar ends at the midpoint of its scale.
+class MetricBar extends StatelessWidget {
+  const MetricBar({
+    required this.scale,
+    required this.value,
+    this.height = 8,
+    this.label,
+    super.key,
+  });
+
+  final MetricScale? scale;
+  final double value, height;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final fraction = value.isFinite ? value.clamp(0.0, 1.0) : 0.0;
+    final bar = Container(
+      width: double.infinity,
+      height: height,
+      decoration: BoxDecoration(
+        border: Border.all(color: ink),
+        color: scale == null ? ink : null,
+        gradient: scale == null ? null : LinearGradient(colors: scale!.colors),
+      ),
+      child: FractionallySizedBox(
+        alignment: Alignment.centerRight,
+        widthFactor: 1 - fraction,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: panel,
+            border: fraction > 0 && fraction < 1
+                ? const Border(left: rule)
+                : null,
+          ),
+        ),
+      ),
+    );
+    return label == null ? bar : Semantics(label: label, child: bar);
+  }
+}
+
 /// Keep the entire caption and glyph together on narrow toolbars.
 class KeyLabel extends StatelessWidget {
   const KeyLabel(this.label, {this.icon, super.key});

@@ -11,6 +11,7 @@ import 'game_lifecycle.dart';
 import 'instruction_lab.dart';
 import 'labels.dart';
 import 'meshes.dart';
+import 'palette.dart';
 import 'workload.dart';
 
 /// Replay the selected operation on the schematic. Route distances and
@@ -150,7 +151,12 @@ class InstructionGame extends Game with GameLifecycle {
         _path.lineTo(_xy[0], _xy[1]);
       }
     }
-    final color = waiting ? const Color(0xffbc6000) : const Color(0xff165be3);
+    final color = waiting
+        ? const Color(0xffbc6000)
+        : op.op.load
+        ? MetricScale.traffic.colors.last
+        : MetricScale.execution.colors.last;
+    _point.strokeCap = waiting ? StrokeCap.square : StrokeCap.round;
     canvas.drawPath(
       _path,
       _line

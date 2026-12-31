@@ -4,12 +4,19 @@ import 'dart:ui';
 import 'camera.dart';
 import 'data.dart';
 import 'meshes.dart';
+import 'palette.dart';
 import 'simulation.dart';
 
 /// Illustrative routes through the existing core schematic. Writeback and
 /// retirement are logical events with no dedicated block on this drawing.
 class TraceStep {
-  const TraceStep(this.title, this.detail, [this.block]);
+  const TraceStep(this.title, this.detail, [this.block, this.cacheHit]);
+  final bool? cacheHit;
+  Color get marker => switch (cacheHit) {
+    true => mint,
+    false => pink,
+    null => butter,
+  };
   final String title, detail;
   final int? block;
   Part? get part => block == null ? null : coreParts[block!];
@@ -19,6 +26,7 @@ class CoreTrace {
   CoreTrace({this.load = false});
   final bool load;
   Op get op => load ? Op.load : Op.add;
+  MetricScale get scale => load ? MetricScale.traffic : MetricScale.execution;
   static const _front = [
     TraceStep(
       'Fetch',
@@ -61,11 +69,13 @@ class CoreTrace {
       'L1 miss',
       'This example starts with X missing from L1 data cache.',
       9,
+      false,
     ),
     TraceStep(
       'L2 hit',
       'The private L2 cache has the requested line. X holds 7.',
       10,
+      true,
     ),
     TraceStep('Refill', 'The line containing X fills the L1 data cache.', 9),
     TraceStep(
@@ -150,7 +160,7 @@ class CoreTrace {
       _path,
       _line
         ..strokeWidth = 2
-        ..color = const Color(0xff165be3),
+        ..color = scale.colors.last,
     );
     if (current.part == null) return;
     canvas.drawRawPoints(
@@ -158,14 +168,14 @@ class CoreTrace {
       _xy,
       _dot
         ..strokeWidth = 14
-        ..color = const Color(0xff122442),
+        ..color = ink,
     );
     canvas.drawRawPoints(
       PointMode.points,
       _xy,
       _dot
         ..strokeWidth = 10
-        ..color = const Color(0xffffbc43),
+        ..color = current.marker,
     );
   }
 }

@@ -102,7 +102,7 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
     ],
   );
 
-  Widget _score(String label, int cost, Color fill) => Padding(
+  Widget _score(String label, int cost, MetricScale? scale) => Padding(
     padding: const EdgeInsets.only(top: 9),
     child: Row(
       children: [
@@ -120,21 +120,11 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
         ),
         Expanded(
           flex: 4,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(color: ink),
-              color: panel,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(1),
-              child: LinearProgressIndicator(
-                value: cost / _scale,
-                minHeight: 12,
-                color: fill,
-                backgroundColor: panel,
-                semanticsLabel: '$label, $cost ${puzzle.unit}',
-              ),
-            ),
+          child: MetricBar(
+            scale: scale,
+            value: cost / _scale,
+            height: 14,
+            label: '$label, $cost ${puzzle.unit}',
           ),
         ),
         SizedBox(
@@ -155,6 +145,14 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
 
   Widget _feedback(Trial trial) {
     final won = trial.cost <= puzzle.target;
+    final delta = trial.cost - game.baseline.cost;
+    final unit = delta.abs() != 1
+        ? puzzle.unit
+        : switch (puzzle) {
+            Puzzle.latency => 'tick',
+            Puzzle.locality => 'miss',
+            Puzzle.slots => 'step',
+          };
     final color = won ? mint : pink;
     return Container(
       padding: const EdgeInsets.all(14),
@@ -170,8 +168,22 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
               fill: color,
             ),
           ),
-          _score('Initial', game.baseline.cost, lavender),
-          _score('Yours', trial.cost, color),
+          _score('Initial', game.baseline.cost, null),
+          _score(
+            'Yours',
+            trial.cost,
+            delta == 0
+                ? null
+                : delta < 0
+                ? MetricScale.gain
+                : MetricScale.loss,
+          ),
+          Text(
+            delta == 0
+                ? 'Same as initial'
+                : 'Change  ${delta < 0 ? "−" : "+"}${delta.abs()} $unit',
+            style: _copy,
+          ),
           const SizedBox(height: 10),
           Text(puzzle.tip, style: _copy),
           if (won && session.solved < session.challenges.length)

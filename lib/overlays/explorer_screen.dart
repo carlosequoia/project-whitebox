@@ -709,14 +709,22 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
               ],
             ),
           ),
-          LinearProgressIndicator(
+          MetricBar(
+            scale: trace.scale,
             value: (trace.index + 1) / trace.steps.length,
-            color: ink,
+            height: 6,
+            label: 'Step ${trace.index + 1} of ${trace.steps.length}',
           ),
           const SizedBox(height: 5),
           Text(
             '${trace.index + 1}/${trace.steps.length}  ${trace.current.title}  ·  ${trace.op.code}',
-            style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
+            style: TextStyle(
+              color: ink,
+              fontWeight: FontWeight.bold,
+              backgroundColor: trace.current.cacheHit == null
+                  ? null
+                  : trace.current.marker,
+            ),
           ),
           Text(
             trace.current.detail,

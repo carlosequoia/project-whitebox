@@ -92,6 +92,12 @@ class _PolicyState extends State<PolicyLab> {
             fontWeight: FontWeight.bold,
           ),
         ),
+        MetricBar(
+          scale: policy.index == i ? MetricScale.gain : null,
+          value:
+              history.where((e) => !e.run.mispredicted).length / history.length,
+          height: 6,
+        ),
         _strip(
           [
             for (final e in history)
@@ -164,6 +170,11 @@ class _PolicyState extends State<PolicyLab> {
         Text(
           '${rule.name.toUpperCase()} · ${trace.last.hits}/8 hits',
           style: _title,
+        ),
+        MetricBar(
+          scale: MetricScale.cache,
+          value: trace.last.hits / trace.length,
+          height: 6,
         ),
         _strip(
           [for (final a in trace) a.hit ? 'H' : 'M'],

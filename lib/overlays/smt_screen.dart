@@ -201,6 +201,8 @@ class _SmtScreenState extends State<SmtScreen>
 
   Widget _compareRow(ThreadRun option) {
     final active = option.placement == placement;
+    final baseline = runs.first.steps.length;
+    final steps = option.steps.length;
     return InkWell(
       onTap: () {
         placement = option.placement;
@@ -238,11 +240,14 @@ class _SmtScreenState extends State<SmtScreen>
               ],
             ),
             const SizedBox(height: 5),
-            LinearProgressIndicator(
-              value: option.steps.length / runs.first.steps.length,
-              color: ink,
-              backgroundColor: panel,
-              minHeight: 5,
+            MetricBar(
+              value: steps / baseline,
+              scale: !active || steps == baseline
+                  ? null
+                  : steps < baseline
+                  ? MetricScale.gain
+                  : MetricScale.loss,
+              label: '$steps steps compared with $baseline in sequence',
             ),
           ],
         ),

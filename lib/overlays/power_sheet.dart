@@ -100,7 +100,7 @@ class _PowerSheetState extends State<PowerSheet> {
                 fit: StackFit.expand,
                 children: [
                   RepaintBoundary(child: CustomPaint(painter: _History(study))),
-                  CustomPaint(painter: _Cursor(tick, study.samples.length)),
+                  CustomPaint(painter: _Cursor(tick, study)),
                 ],
               ),
             ),
@@ -137,7 +137,7 @@ class _PowerSheetState extends State<PowerSheet> {
             ),
             const SizedBox(height: 10),
             const Text(
-              'Each change replays one workload from a cool start. Clock speed uses a solid line, power uses long dashes and relative heat uses short dashes. Dots mark the budget. In this model power rises with demand and the square of clock speed. Cooling removes stored heat.',
+              'Each change replays one workload from a cool start. Clock speed uses a solid line, power uses long dashes and relative heat uses short dashes. Dots mark the budget. Heat uses the map’s blue-to-yellow colors. This experiment calculates heat separately. In this model power rises with demand and the square of clock speed. Cooling removes stored heat.',
               style: _body,
             ),
             const Divider(height: 24),
@@ -153,12 +153,13 @@ class _PowerSheetState extends State<PowerSheet> {
 }
 
 enum _Series {
-  clock('Clock', 'solid', 0, 0),
-  power('Power', 'long dashes', 10, 5),
-  heat('Heat', 'short dashes', 3, 4),
-  budget('Budget', 'dotted', 1, 5);
+  clock('Clock', 'solid', 0, 0, MetricScale.clock),
+  power('Power', 'long dashes', 10, 5, MetricScale.power),
+  heat('Heat', 'short dashes', 4, 4, MetricScale.heat),
+  budget('Budget', 'dotted', 1, 5, null);
 
-  const _Series(this.title, this.pattern, this.mark, this.gap);
+  const _Series(this.title, this.pattern, this.mark, this.gap, this.scale);
+  final MetricScale? scale;
   final String title, pattern;
   final double mark, gap;
 
@@ -179,9 +180,10 @@ enum _Series {
     PowerStudy? study,
   ]) {
     brush
+      ..shader = null
       ..color = ink
       ..style = PaintingStyle.stroke
-      ..strokeWidth = this == budget ? 1.4 : 2.1
+      ..strokeWidth = this == budget ? 1.6 : 4.2
       ..strokeCap = this == budget ? StrokeCap.round : StrokeCap.butt
       ..strokeJoin = StrokeJoin.round;
     path.reset();
@@ -220,7 +222,24 @@ enum _Series {
       }
       previous = next;
     }
+    // Keep an ink edge on light segments. In the plot color follows the
+    // vertical value at every point, including between sampled ticks.
     canvas.drawPath(path, brush);
+    final palette = scale;
+    if (palette == null || size.isEmpty) return;
+    final gradient = LinearGradient(
+      colors: palette.colors,
+      begin: study == null ? Alignment.centerLeft : Alignment.bottomCenter,
+      end: study == null ? Alignment.centerRight : Alignment.topCenter,
+    ).createShader(Offset.zero & size);
+    canvas.drawPath(
+      path,
+      brush
+        ..strokeWidth = 2.4
+        ..shader = gradient,
+    );
+    brush.shader = null;
+    gradient.dispose();
   }
 }
 
@@ -251,26 +270,27 @@ class _History extends CustomPainter {
 }
 
 class _Cursor extends CustomPainter {
-  const _Cursor(this.tick, this.length);
-  final int tick, length;
+  const _Cursor(this.tick, this.study);
+  final int tick;
+  final PowerStudy study;
   @override
   void paint(Canvas canvas, Size size) {
-    final x = size.width * tick / max(length - 1, 1);
+    final x = size.width * tick / max(study.samples.length - 1, 1);
     final p = Paint()
       ..color = ink
       ..strokeWidth = 1.5;
     final top = Offset(x, 0);
     canvas.drawLine(top, Offset(x, size.height), p);
-    canvas.drawCircle(top, 5, p..color = butter);
-    canvas.drawCircle(
-      top,
-      5,
-      p
-        ..color = ink
-        ..style = PaintingStyle.stroke,
-    );
+    for (final series in _Series.values) {
+      final scale = series.scale;
+      if (scale == null) continue;
+      final value = series.value(study.samples[tick], study);
+      final point = Offset(x, size.height * (1 - value));
+      canvas.drawCircle(point, 4.4, p..color = ink);
+      canvas.drawCircle(point, 3, p..color = scale.at(value));
+    }
   }
 
   @override
-  bool shouldRepaint(_Cursor old) => old.tick != tick || old.length != length;
+  bool shouldRepaint(_Cursor old) => old.tick != tick || old.study != study;
 }

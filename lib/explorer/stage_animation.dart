@@ -117,9 +117,17 @@ class StageAnimation {
       _path,
       _ink
         ..style = PaintingStyle.stroke
-        ..strokeWidth = color == ink ? width : width + 1
+        ..strokeWidth = color == ink ? width : width + 1.5
         ..color = ink,
     );
+    if (color != ink) {
+      c.drawPath(
+        _path,
+        _ink
+          ..color = color
+          ..strokeWidth = width,
+      );
+    }
   }
 
   void _arrow(double x, double y, double end, Color color) {
@@ -156,6 +164,7 @@ class StageAnimation {
     c = canvas;
     full = expanded;
     final a = _part(t, 0), b = _part(t, 1), d = _part(t, 2);
+    final packet = MetricScale.traffic.colors.last;
     switch (step) {
       case 0:
         _text('DRAM bank', 61, 13);
@@ -199,7 +208,7 @@ class StageAnimation {
               y + (60 - y) * f,
               12,
               7,
-              butter,
+              packet,
             );
           }
         }
@@ -213,14 +222,14 @@ class StageAnimation {
           _line(12, y + 4, 108, y + 4, sky);
           final f = (a * 1.65 - i * .20).clamp(0.0, 1.0);
           _box(115, y - 2, 60, 13, sky);
-          _box(12 + 106 * f, y, 54, 9, butter);
+          _box(12 + 106 * f, y, 54, 9, packet);
           _box(227, y - 2, 76, 13, i == 2 && b > .5 ? mint : sky);
           _box(232, y + 1, 8 + i * 10.0, 6, lavender);
         }
         if (b > 0) _arrow(176, 72, 181 + 42 * b, mint);
         if (d > 0) {
           _line(272, 80, 272, 103, mint);
-          _dot(272, 80 + 23 * d, butter);
+          _dot(272, 80 + 23 * d, packet);
         }
         _text('Fabric', 272, 116);
       case 2:
@@ -234,7 +243,7 @@ class StageAnimation {
           _arrow(62, y + 4, 255, ink);
           final f = (b * 1.5 - i * .24).clamp(0.0, 1.0);
           final x = 18 + f * 250;
-          _box(x, y, 33, 9, a > i * .25 ? butter : lavender);
+          _box(x, y, 33, 9, a > i * .25 ? packet : lavender);
           _box(x, y, 7, 9, mint);
           if (d > 0) _line(267, y + 10, 267 + d * 33, y + 10, mint, width: 3);
         }
@@ -259,11 +268,14 @@ class StageAnimation {
             );
           }
         }
-        if (a >= 1) _text('Miss', 36, 112);
+        if (a >= 1) {
+          _box(13, 103, 46, 17, pink);
+          _text('Miss', 36, 112);
+        }
         _box(258, 36, 48, 54, sky);
         _text('L2', 282, 63);
         _arrow(67, 24, 261, ink);
-        if (b > 0) _box(68 + 194 * b, 20, 18, 8, butter);
+        if (b > 0) _box(68 + 194 * b, 20, 18, 8, packet);
         if (d > 0) {
           _arrow(258, 92, 220, mint);
           _dot(259 - 49 * d, 92, mint);
@@ -282,17 +294,17 @@ class StageAnimation {
               row != 1
                   ? sky
                   : i < 8 * b
-                  ? butter
+                  ? MetricScale.cache.at(b)
                   : lavender,
             );
           }
         }
         _arrow(12, 54, 90, ink);
-        _box(13 + 55 * a, 49, 20, 10, butter);
+        _box(13 + 55 * a, 49, 20, 10, packet);
         if (a >= 1) _line(95, 63, 211, 63, mint, width: 3);
         _arrow(216, 54, 263, ink);
         _box(269, 33, 34, 60, sky);
-        if (d > 0) _box(215 + 60 * d, 49, 22, 10, butter);
+        if (d > 0) _box(215 + 60 * d, 49, 22, 10, packet);
       case 5:
         _text('L1i', 90, 13);
         _text('Offset', 198, 13);
@@ -369,7 +381,17 @@ class StageAnimation {
           final y = 42 + 42.0 * i, color = i == 0 ? butter : mint;
           _box(8, y - 10, 52, 20, a > .25 ? color : sky);
           _arrow(61, y, 125, ink);
-          _box(128, y - 15, 70, 30, sky);
+          _box(128, y - 15, 70, 30, MetricScale.execution.colors.first);
+          if (b > 0) {
+            _line(
+              130,
+              y + 12,
+              130 + b * 66,
+              y + 12,
+              MetricScale.execution.at(b),
+              width: 3,
+            );
+          }
           _text(i == 0 ? '2+3' : '4×2', 163, y);
           _arrow(201, y, 271, ink);
           _box(275, y - 12, 33, 24, lavender);

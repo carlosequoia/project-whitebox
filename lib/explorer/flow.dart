@@ -165,7 +165,9 @@ class FlowTrace {
         4 * scale,
         _ink
           ..style = PaintingStyle.fill
-          ..color = mint,
+          ..color = i < 6
+              ? MetricScale.traffic.colors.last
+              : MetricScale.execution.colors.last,
       );
       c.drawCircle(
         Offset.zero,

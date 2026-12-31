@@ -77,11 +77,10 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
                 ),
               ),
               Expanded(
-                child: LinearProgressIndicator(
+                child: MetricBar(
+                  scale: active ? MetricScale.execution : null,
                   value: trace.last / traces.last.last,
-                  color: ink,
-                  backgroundColor: panel,
-                  minHeight: 6,
+                  label: '${trace.last} elapsed cycles',
                 ),
               ),
               SizedBox(
@@ -288,16 +287,10 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
                   children: [
                     SizedBox(width: 90, child: Text(w.label)),
                     Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          border: Border.all(color: ink),
-                        ),
-                        child: LinearProgressIndicator(
-                          value: examples[w.index].last.hits / 8,
-                          color: ink,
-                          backgroundColor: panel,
-                          minHeight: 7,
-                        ),
+                      child: MetricBar(
+                        scale: w == workload ? MetricScale.cache : null,
+                        value: examples[w.index].last.hits / 8,
+                        label: '${examples[w.index].last.hits} out of 8 hits',
                       ),
                     ),
                     Text('  ${examples[w.index].last.hits}/8'),

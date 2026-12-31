@@ -1,16 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/challenges.dart';
+import 'cpu_theme.dart';
 
-const _ink = Color(0xff122442),
-    _blue = Color(0xff165be3),
-    _green = Color(0xff007566),
-    _muted = Color(0xff536682),
-    _panel = Color(0xfff1f6fd);
 const _copy = TextStyle(
-  fontFamily: 'Roboto',
+  fontFamily: mono,
   height: 1.4,
-  color: _ink,
+  color: ink,
   fontSize: 15,
 );
 
@@ -63,19 +59,19 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
           width: 18,
           child: Text(
             fixed ? 'A' : 'B',
-            style: const TextStyle(fontWeight: FontWeight.bold, color: _muted),
+            style: const TextStyle(fontWeight: FontWeight.bold, color: ink),
           ),
         ),
       for (int i = 0; i < game.tiles.length; i++)
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.all(2),
+            padding: const EdgeInsets.symmetric(vertical: 5),
             child: fixed
                 ? Center(
                     child: Text(
                       game.tiles[i],
                       style: const TextStyle(
-                        color: _muted,
+                        color: ink,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -88,17 +84,12 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
                         setState(() => game.tap(i));
                         if (game.selected == null) widget.onChanged?.call();
                       },
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 2),
-                        minimumSize: const Size(0, 48),
-                        backgroundColor: game.selected == i ? _blue : _panel,
-                        foregroundColor: game.selected == i
-                            ? Colors.white
-                            : _ink,
-                        side: const BorderSide(color: Color(0xffc4d6f3)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(9),
-                        ),
+                      style: keyStyle(
+                        minimum: const Size(0, 56),
+                        inset: 2,
+                        fill: puzzle == Puzzle.slots ? lavender : sky,
+                        selected: game.selected == i,
+                        fontSize: 17,
                       ),
                       child: FittedBox(
                         fit: BoxFit.scaleDown,
@@ -111,46 +102,51 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
     ],
   );
 
-  Widget _score(String label, int cost, Color color) => Padding(
-    padding: const EdgeInsets.only(top: 6),
-    child: MediaQuery.textScalerOf(context).scale(14) > 18
-        ? Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '$label $cost',
-                style: TextStyle(color: color, fontWeight: FontWeight.bold),
-              ),
-              _bar(cost, color),
-            ],
-          )
-        : Row(
-            children: [
-              SizedBox(
-                width: 75,
-                child: Text(
-                  label,
-                  style: TextStyle(color: color, fontWeight: FontWeight.bold),
-                ),
-              ),
-              Expanded(child: _bar(cost, color)),
-              SizedBox(
-                width: 34,
-                child: Text(
-                  '$cost',
-                  textAlign: TextAlign.end,
-                  style: TextStyle(color: color),
-                ),
-              ),
-            ],
+  Widget _score(String label, int cost, Color fill) => Padding(
+    padding: const EdgeInsets.only(top: 9),
+    child: Row(
+      children: [
+        Flexible(
+          flex: 2,
+          fit: FlexFit.tight,
+          child: FittedBox(
+            alignment: Alignment.centerLeft,
+            fit: BoxFit.scaleDown,
+            child: Text(
+              label,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
           ),
-  );
-
-  Widget _bar(int cost, Color color) => LinearProgressIndicator(
-    value: cost / _scale,
-    minHeight: 8,
-    color: color,
-    backgroundColor: Colors.white,
+        ),
+        Expanded(
+          flex: 4,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(color: ink),
+              color: panel,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(1),
+              child: LinearProgressIndicator(
+                value: cost / _scale,
+                minHeight: 12,
+                color: fill,
+                backgroundColor: panel,
+                semanticsLabel: '$label, $cost ${puzzle.unit}',
+              ),
+            ),
+          ),
+        ),
+        SizedBox(
+          width: 42,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerRight,
+            child: Text('$cost'),
+          ),
+        ),
+      ],
+    ),
   );
 
   int get _scale => game.result!.cost > game.baseline.cost
@@ -159,28 +155,22 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
 
   Widget _feedback(Trial trial) {
     final won = trial.cost <= puzzle.target;
-    final color = won ? _green : _blue;
+    final color = won ? mint : pink;
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: surface(panel, true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
             liveRegion: true,
-            child: Text(
+            child: StatusTag(
               '${won ? "Target met" : "Try again"} · ${trial.cost} ${puzzle.unit}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: color,
-                fontSize: 16,
-              ),
+              icon: won ? Icons.task_alt : Icons.refresh,
+              fill: color,
             ),
           ),
-          _score('Initial', game.baseline.cost, _muted),
+          _score('Initial', game.baseline.cost, lavender),
           _score('Yours', trial.cost, color),
           const SizedBox(height: 10),
           Text(puzzle.tip, style: _copy),
@@ -196,7 +186,7 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
           if (session.solved == session.challenges.length)
             const Text(
               'All three targets met',
-              style: TextStyle(color: _green, fontWeight: FontWeight.bold),
+              style: TextStyle(color: ink, fontWeight: FontWeight.bold),
             ),
           const Divider(height: 24),
           for (final (index, event) in trial.events.indexed)
@@ -204,7 +194,7 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
               padding: const EdgeInsets.symmetric(vertical: 3),
               child: Text(
                 '${index + 1}. $event',
-                style: const TextStyle(color: _ink, fontSize: 12),
+                style: const TextStyle(color: ink, fontSize: 12),
               ),
             ),
         ],
@@ -214,17 +204,18 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
+    backgroundColor: panel,
     appBar: AppBar(
-      backgroundColor: Colors.white,
-      foregroundColor: _ink,
+      backgroundColor: panel,
+      foregroundColor: ink,
       title: const FittedBox(child: Text('Challenges')),
       actions: [
         Padding(
           padding: const EdgeInsets.only(right: 18),
-          child: Text(
+          child: StatusTag(
             '${session.solved}/${session.challenges.length}',
-            style: const TextStyle(color: _blue, fontWeight: FontWeight.bold),
+            icon: Icons.emoji_events_outlined,
+            fill: session.solved == session.challenges.length ? mint : lavender,
           ),
         ),
       ],
@@ -235,51 +226,66 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
           constraints: const BoxConstraints(maxWidth: 540),
           child: Column(
             children: [
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (final (i, item) in session.challenges.indexed)
-                    ChoiceChip(
-                      label: Text(item.puzzle.label),
-                      showCheckmark: false,
-                      selected: i == session.index,
-                      avatar: item.solved
-                          ? const Icon(
-                              Icons.check_circle,
-                              size: 16,
-                              color: _green,
-                            )
-                          : null,
-                      onSelected: (_) => _change(() => session.index = i),
-                    ),
-                ],
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 3),
+                child: Row(
+                  children: [
+                    for (final (i, item) in session.challenges.indexed)
+                      Expanded(
+                        child: Semantics(
+                          selected: i == session.index,
+                          child: TextButton(
+                            style: keyStyle(
+                              selected: i == session.index,
+                              fill: item.solved ? mint : panel,
+                              inset: 5,
+                            ),
+                            onPressed: () => _change(() => session.index = i),
+                            child: KeyLabel(
+                              item.puzzle.label,
+                              icon: item.solved
+                                  ? Icons.check_circle
+                                  : switch (item.puzzle) {
+                                      Puzzle.latency => Icons.timer_outlined,
+                                      Puzzle.locality =>
+                                        Icons.grid_view_rounded,
+                                      Puzzle.slots => Icons.call_split_rounded,
+                                    },
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
               ),
               Expanded(
                 child: SingleChildScrollView(
                   key: ValueKey(puzzle),
-                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 28),
+                  padding: const EdgeInsets.fromLTRB(14, 6, 16, 28),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        puzzle.title,
-                        style: const TextStyle(
-                          fontSize: 19,
-                          color: _ink,
-                          fontWeight: FontWeight.bold,
+                      Container(
+                        decoration: surface(lavender, true),
+                        padding: const EdgeInsets.all(10),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(puzzle.title, style: titleStyle),
+                            const SizedBox(height: 6),
+                            Text(puzzle.task, style: copyStyle),
+                            const Divider(height: 18),
+                            Text(
+                              'Target ≤ ${puzzle.target} ${puzzle.unit}  ·  Initial ${game.baseline.cost}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(puzzle.task, style: _copy),
-                      const SizedBox(height: 10),
-                      Text(
-                        'Target ≤ ${puzzle.target} ${puzzle.unit}  ·  Initial ${game.baseline.cost}',
-                        style: const TextStyle(
-                          color: _blue,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 14),
                       if (puzzle == Puzzle.slots) _strip(fixed: true),
                       _strip(),
                       Text(
@@ -294,14 +300,14 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
                       if (game.best != null)
                         Text(
                           'Best ${game.best}  ·  Attempts ${game.attempts}',
-                          style: const TextStyle(color: _muted),
+                          style: const TextStyle(color: ink),
                         ),
                       const SizedBox(height: 10),
                       if (game.result case final trial?) _feedback(trial),
                       const SizedBox(height: 14),
                       const Text(
                         'Illustrative simulation. Scores describe this model only.',
-                        style: TextStyle(color: _muted, fontSize: 12),
+                        style: TextStyle(color: ink, fontSize: 12),
                       ),
                     ],
                   ),

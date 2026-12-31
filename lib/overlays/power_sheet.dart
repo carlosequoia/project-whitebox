@@ -1,13 +1,12 @@
+import 'dart:math';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/power_study.dart';
 import '../explorer/workload.dart';
+import 'cpu_theme.dart';
 
-const _ink = Color(0xff122442),
-    _blue = Color(0xff165be3),
-    _teal = Color(0xff00786f),
-    _red = Color(0xffc34229);
-const _body = TextStyle(fontFamily: 'Roboto', color: _ink, height: 1.4);
+const _body = TextStyle(fontFamily: mono, color: ink, height: 1.4);
 
 class PowerSheet extends StatefulWidget {
   const PowerSheet(this.run, this.initial, {super.key});
@@ -54,37 +53,56 @@ class _PowerSheetState extends State<PowerSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            const SheetHeading(
               'Power and boost',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: _ink,
-              ),
+              Icons.show_chart,
+              fill: lavender,
+              close: 'Close power study',
             ),
+            const SizedBox(height: 8),
             Text('${widget.run.title} · Relative simulation', style: _body),
             const SizedBox(height: 12),
             Wrap(
-              spacing: 14,
+              spacing: 16,
+              runSpacing: 8,
               children: [
-                for (final metric in [
-                  ('Clock', sample.clock, _blue),
-                  ('Power', sample.power, _teal),
-                  ('Heat', sample.heat, _red),
-                ])
-                  Text(
-                    '${metric.$1} ${(100 * metric.$2).round()}%',
-                    style: TextStyle(
-                      color: metric.$3,
-                      fontWeight: FontWeight.bold,
+                for (final series in _Series.values)
+                  Semantics(
+                    label:
+                        '${series.title}, ${series.pattern}, ${(100 * series.value(sample, study)).round()} percent',
+                    excludeSemantics: true,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox(
+                          width: 34,
+                          height: 16,
+                          child: CustomPaint(painter: _Swatch(series)),
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            '${series.title} ${(100 * series.value(sample, study)).round()}%',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
               ],
             ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 134,
-              child: CustomPaint(painter: _History(study, tick)),
+            const SizedBox(height: 12),
+            Container(
+              height: 154,
+              padding: const EdgeInsets.all(10),
+              decoration: surface(),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  RepaintBoundary(child: CustomPaint(painter: _History(study))),
+                  CustomPaint(painter: _Cursor(tick, study.samples.length)),
+                ],
+              ),
             ),
             Slider(
               value: tick.toDouble(),
@@ -95,7 +113,7 @@ class _PowerSheetState extends State<PowerSheet> {
             ),
             Text(
               'Tick ${tick + 1} · ${sample.limit.label}',
-              style: const TextStyle(color: _blue, fontWeight: FontWeight.bold),
+              style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
             ),
             Text(
               'Demand ${(100 * sample.demand).round()}% · ${switch (sample.limit) {
@@ -119,9 +137,10 @@ class _PowerSheetState extends State<PowerSheet> {
             ),
             const SizedBox(height: 10),
             const Text(
-              'Each change replays one workload from a cool start. The blue line shows clock speed, green shows power and orange shows relative heat. The dashed line marks the budget. In this model power rises with demand and the square of clock speed. Cooling removes stored heat.',
+              'Each change replays one workload from a cool start. Clock speed uses a solid line, power uses long dashes and relative heat uses short dashes. Dots mark the budget. In this model power rises with demand and the square of clock speed. Cooling removes stored heat.',
               style: _body,
             ),
+            const Divider(height: 24),
             const Text(
               'Illustrative percentages only. This experiment keeps instruction timing fixed and does not read sensors or change device settings.',
               style: _body,
@@ -133,54 +152,125 @@ class _PowerSheetState extends State<PowerSheet> {
   }
 }
 
-class _History extends CustomPainter {
-  _History(this.study, this.tick);
-  final PowerStudy study;
-  final int tick;
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()..color = const Color(0xffeff5fe);
-    canvas.drawRect(Offset.zero & size, paint);
-    final dx = size.width / (study.samples.length - 1);
-    final y = size.height * (1 - study.budget);
-    paint
-      ..color = _teal
-      ..strokeWidth = 1;
-    for (double x = 0; x < size.width - 6; x += 10) {
-      canvas.drawLine(Offset(x, y), Offset(x + 6, y), paint);
-    }
-    paint.color = _ink;
-    canvas.drawLine(
-      Offset(dx * tick, 0),
-      Offset(dx * tick, size.height),
-      paint,
-    );
-    final path = Path();
-    for (int line = 0; line < 3; line++) {
-      path.reset();
-      for (final (i, s) in study.samples.indexed) {
-        final value = switch (line) {
-          0 => s.clock,
-          1 => s.power,
-          _ => s.heat,
-        };
-        final h = size.height * (1 - value);
-        if (i == 0) {
-          path.moveTo(0, h);
-        } else {
-          path.lineTo(dx * i, h);
+enum _Series {
+  clock('Clock', 'solid', 0, 0),
+  power('Power', 'long dashes', 10, 5),
+  heat('Heat', 'short dashes', 3, 4),
+  budget('Budget', 'dotted', 1, 5);
+
+  const _Series(this.title, this.pattern, this.mark, this.gap);
+  final String title, pattern;
+  final double mark, gap;
+
+  double value(PowerSample s, PowerStudy study) => switch (this) {
+    clock => s.clock,
+    power => s.power,
+    heat => s.heat,
+    budget => study.budget,
+  };
+
+  // Maintain the dash phase across samples. Starting a fresh dash for
+  // every segment would turn a dense or resized trace into a solid line.
+  void paint(
+    Canvas canvas,
+    Size size,
+    Paint brush,
+    Path path, [
+    PowerStudy? study,
+  ]) {
+    brush
+      ..color = ink
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = this == budget ? 1.4 : 2.1
+      ..strokeCap = this == budget ? StrokeCap.round : StrokeCap.butt
+      ..strokeJoin = StrokeJoin.round;
+    path.reset();
+    final count = study?.samples.length ?? 2;
+    double y(int i) => study == null
+        ? size.height / 2
+        : size.height * (1 - value(study.samples[i], study));
+    final dx = size.width / max(count - 1, 1);
+    var visible = true, left = mark;
+    double previous = y(0);
+    path.moveTo(0, previous);
+    for (int i = 1; i < count; i++) {
+      final next = y(i);
+      if (this == clock) {
+        path.lineTo(dx * i, next);
+      } else {
+        final dy = next - previous;
+        final length = sqrt(dx * dx + dy * dy);
+        double pos = 0;
+        while (pos < length) {
+          final span = min(left, length - pos);
+          pos += span;
+          left -= span;
+          final t = pos / length;
+          final x = dx * (i - 1 + t), h = previous + dy * t;
+          if (visible) {
+            path.lineTo(x, h);
+          } else {
+            path.moveTo(x, h);
+          }
+          if (left < 1e-7) {
+            visible = !visible;
+            left = visible ? mark : gap;
+          }
         }
       }
-      canvas.drawPath(
-        path,
-        paint
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 2.2
-          ..color = const [_blue, _teal, _red][line],
-      );
+      previous = next;
+    }
+    canvas.drawPath(path, brush);
+  }
+}
+
+class _Swatch extends CustomPainter {
+  const _Swatch(this.series);
+  final _Series series;
+  @override
+  void paint(Canvas canvas, Size size) =>
+      series.paint(canvas, size, Paint(), Path());
+  @override
+  bool shouldRepaint(_Swatch old) => series != old.series;
+}
+
+class _History extends CustomPainter {
+  const _History(this.study);
+  final PowerStudy study;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final brush = Paint();
+    final path = Path();
+    for (final curve in _Series.values) {
+      curve.paint(canvas, size, brush, path, study);
     }
   }
 
   @override
-  bool shouldRepaint(_History old) => old.study != study || old.tick != tick;
+  bool shouldRepaint(_History old) => old.study != study;
+}
+
+class _Cursor extends CustomPainter {
+  const _Cursor(this.tick, this.length);
+  final int tick, length;
+  @override
+  void paint(Canvas canvas, Size size) {
+    final x = size.width * tick / max(length - 1, 1);
+    final p = Paint()
+      ..color = ink
+      ..strokeWidth = 1.5;
+    final top = Offset(x, 0);
+    canvas.drawLine(top, Offset(x, size.height), p);
+    canvas.drawCircle(top, 5, p..color = butter);
+    canvas.drawCircle(
+      top,
+      5,
+      p
+        ..color = ink
+        ..style = PaintingStyle.stroke,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_Cursor old) => old.tick != tick || old.length != length;
 }

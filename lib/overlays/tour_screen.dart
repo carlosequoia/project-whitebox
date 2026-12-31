@@ -7,6 +7,7 @@ import '../explorer/learning.dart';
 import '../explorer/scene.dart';
 import 'orbit_viewport.dart';
 import 'pause_on_leave.dart';
+import 'cpu_theme.dart';
 
 const _stops = [
   (
@@ -31,7 +32,7 @@ const _stops = [
   ),
   (
     'The I/O die',
-    'The memory controller connects the processor to DDR5. Infinity Fabric carries requests between the compute dies and the I/O die.',
+    'The memory controller links the CPU to DDR5. Infinity Fabric carries requests between the CCDs and the I/O die.',
   ),
 ];
 
@@ -132,15 +133,18 @@ class _TourState extends State<TourScreen> with PauseOnLeave<TourScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.width < 360 || size.height < 600;
     game.pixelRatio = MediaQuery.devicePixelRatioOf(context);
     game.reducedMotion = MediaQuery.disableAnimationsOf(context);
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: panel,
         title: const FittedBox(child: Text('Guided tour')),
         actions: [
           IconButton(
+            style: keyStyle(fill: timer == null ? sky : mint, inset: 5),
             tooltip: timer == null ? 'Auto-advance' : 'Pause tour',
             onPressed: stop == _stops.length - 1 ? null : _toggle,
             icon: Icon(timer == null ? Icons.play_arrow : Icons.pause),
@@ -153,7 +157,45 @@ class _TourState extends State<TourScreen> with PauseOnLeave<TourScreen> {
             constraints: const BoxConstraints(maxWidth: 600),
             child: Column(
               children: [
-                LinearProgressIndicator(value: (stop + 1) / _stops.length),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 8, 14, 4),
+                  child: Row(
+                    children: [
+                      for (int i = 0; i < _stops.length; i++)
+                        Expanded(
+                          child: Semantics(
+                            label: 'Stop ${i + 1}',
+                            selected: stop == i,
+                            child: Container(
+                              height: 25,
+                              alignment: Alignment.center,
+                              margin: const EdgeInsets.symmetric(horizontal: 2),
+                              decoration: surface(
+                                i == stop
+                                    ? butter
+                                    : i < stop
+                                    ? mint
+                                    : panel,
+                              ),
+                              child: i < stop
+                                  ? const Icon(Icons.check, size: 16)
+                                  : FittedBox(
+                                      child: Text(
+                                        '${i + 1}',
+                                        style: TextStyle(
+                                          fontWeight: FontWeight.bold,
+                                          decoration: i == stop
+                                              ? TextDecoration.underline
+                                              : null,
+                                        ),
+                                      ),
+                                    ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
                 Expanded(
                   child: OrbitViewport(
                     game: game,
@@ -173,12 +215,15 @@ class _TourState extends State<TourScreen> with PauseOnLeave<TourScreen> {
                   ),
                 ),
                 Container(
-                  margin: const EdgeInsets.all(14),
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: const Color(0xffeff5fe),
-                    borderRadius: BorderRadius.circular(16),
+                  margin: EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: compact ? 9 : 14,
                   ),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: compact ? 8 : 14,
+                  ),
+                  decoration: surface(stop.isEven ? lavender : sky, true),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -190,54 +235,56 @@ class _TourState extends State<TourScreen> with PauseOnLeave<TourScreen> {
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
                             fontSize: 19,
-                            color: Color(0xff122442),
+                            color: ink,
                           ),
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      SizedBox(height: compact ? 4 : 6),
+                      // Allow five lines on a 320 px phone. Keep a fresh scroll
+                      // position at each stop for readers using larger type.
                       SizedBox(
-                        height: 100,
+                        height: compact ? 96 : 102,
                         child: SingleChildScrollView(
+                          key: ValueKey(stop),
                           child: Text(
                             _stops[stop].$2,
-                            style: const TextStyle(
-                              fontFamily: 'Roboto',
-                              height: 1.35,
-                              fontSize: 15,
+                            style: TextStyle(
+                              fontFamily: mono,
+                              height: compact ? 1.3 : 1.35,
+                              fontSize: compact ? 14 : 15,
                             ),
                           ),
                         ),
                       ),
-                      Wrap(
-                        alignment: WrapAlignment.spaceBetween,
-                        crossAxisAlignment: WrapCrossAlignment.center,
+                      Row(
                         children: [
-                          TextButton(
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
+                          Expanded(
+                            child: TextButton(
+                              onPressed: stop == 0
+                                  ? null
+                                  : () {
+                                      _pause();
+                                      _visit(stop - 1);
+                                    },
+                              child: const KeyLabel(
+                                'Previous',
+                                icon: Icons.arrow_back,
                               ),
                             ),
-                            onPressed: stop == 0
-                                ? null
-                                : () {
-                                    _pause();
-                                    _visit(stop - 1);
-                                  },
-                            child: const Text('Previous'),
                           ),
-                          FilledButton(
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () {
+                                _pause();
+                                _visit(stop + 1);
+                              },
+                              child: KeyLabel(
+                                stop == _stops.length - 1 ? 'Finish' : 'Next',
+                                icon: stop == _stops.length - 1
+                                    ? Icons.done
+                                    : Icons.arrow_forward,
                               ),
-                            ),
-                            onPressed: () {
-                              _pause();
-                              _visit(stop + 1);
-                            },
-                            child: Text(
-                              stop == _stops.length - 1 ? 'Finish' : 'Next',
                             ),
                           ),
                         ],

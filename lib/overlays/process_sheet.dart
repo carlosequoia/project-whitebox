@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../explorer/data.dart';
 import '../explorer/stage_animation.dart';
 import 'pause_on_leave.dart';
+import 'cpu_theme.dart';
 
 /// Inspect one transfer at a time without advancing the overview underneath.
 class ProcessSheet extends StatefulWidget {
@@ -82,12 +83,10 @@ class _ProcessSheetState extends State<ProcessSheet>
           children: [
             Row(
               children: [
-                Text(
+                StatusTag(
                   '${step + 1}/${stages.length}',
-                  style: const TextStyle(
-                    color: Color(0xff1858de),
-                    fontWeight: FontWeight.w700,
-                  ),
+                  icon: Icons.route_outlined,
+                  fill: butter,
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -112,10 +111,7 @@ class _ProcessSheetState extends State<ProcessSheet>
                 child: Column(
                   children: [
                     DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: const Color(0xff102e5a),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
+                      decoration: surface(panel),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           vertical: 10,
@@ -134,6 +130,10 @@ class _ProcessSheetState extends State<ProcessSheet>
                     Row(
                       children: [
                         IconButton(
+                          style: keyStyle(
+                            fill: clock.isAnimating ? mint : sky,
+                            inset: 5,
+                          ),
                           tooltip: clock.isAnimating
                               ? 'Pause detail'
                               : 'Play detail',
@@ -149,16 +149,16 @@ class _ProcessSheetState extends State<ProcessSheet>
                             clock.isAnimating
                                 ? Icons.pause_circle_filled
                                 : Icons.play_circle_fill,
-                            color: const Color(0xff165be3),
+                            color: ink,
                           ),
                         ),
                         const Expanded(
                           child: Text(
                             'Tap a phase to inspect it',
                             style: TextStyle(
-                              fontFamily: 'Roboto',
+                              fontFamily: mono,
                               fontSize: 13,
-                              color: Color(0xff536682),
+                              color: ink,
                             ),
                           ),
                         ),
@@ -169,49 +169,44 @@ class _ProcessSheetState extends State<ProcessSheet>
                       builder: (_, active, _) => Column(
                         children: [
                           for (int i = 0; i < stage.$3.length; i++)
-                            Material(
-                              color: i == active
-                                  ? const Color(0xffeaf2ff)
-                                  : Colors.white,
-                              borderRadius: BorderRadius.circular(12),
-                              child: InkWell(
-                                onTap: () => _jump(i),
-                                borderRadius: BorderRadius.circular(12),
+                            Semantics(
+                              selected: i == active,
+                              child: TextButton(
+                                style: keyStyle(
+                                  raised: false,
+                                  selected: i == active,
+                                  inset: 9,
+                                ),
+                                onPressed: () => _jump(i),
                                 child: Padding(
-                                  padding: const EdgeInsets.all(10),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 5,
+                                  ),
                                   child: Row(
                                     crossAxisAlignment:
                                         CrossAxisAlignment.start,
                                     children: [
-                                      Text(
-                                        '0${i + 1}',
-                                        style: TextStyle(
-                                          color: i == active
-                                              ? const Color(0xff165be3)
-                                              : const Color(0xff798ba7),
-                                          fontWeight: FontWeight.bold,
-                                        ),
+                                      Column(
+                                        children: [
+                                          Text('0${i + 1}'),
+                                          if (i == active)
+                                            const Icon(
+                                              Icons.arrow_forward,
+                                              size: 18,
+                                            ),
+                                        ],
                                       ),
-                                      const SizedBox(width: 10),
+                                      const SizedBox(width: 12),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            Text(
-                                              stage.$3[i].$1,
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.w700,
-                                              ),
-                                            ),
+                                            Text(stage.$3[i].$1),
                                             const SizedBox(height: 4),
                                             Text(
                                               stage.$3[i].$2,
-                                              style: const TextStyle(
-                                                fontFamily: 'Roboto',
-                                                color: Color(0xff344867),
-                                                height: 1.35,
-                                              ),
+                                              style: copyStyle,
                                             ),
                                           ],
                                         ),
@@ -233,17 +228,13 @@ class _ProcessSheetState extends State<ProcessSheet>
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 TextButton.icon(
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                  ),
+                  style: keyStyle(inset: 8, fill: panel),
                   onPressed: step > 0 ? () => _change(step - 1) : null,
                   icon: const Icon(Icons.chevron_left),
                   label: const Text('Previous'),
                 ),
                 FilledButton(
-                  style: FilledButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
+                  style: keyStyle(inset: 12, fill: sky),
                   onPressed: () => _change((step + 1) % stages.length),
                   child: Text(
                     step == stages.length - 1 ? 'Restart' : 'Next stage',

@@ -2,17 +2,18 @@ import 'package:material_ui/material_ui.dart';
 
 import '../explorer/data.dart';
 import '../explorer/workload.dart';
+import 'cpu_theme.dart';
 
 const _heading = TextStyle(
   fontWeight: FontWeight.bold,
   fontSize: 20,
-  color: Color(0xff122442),
+  color: ink,
 );
 const _body = TextStyle(
-  fontFamily: 'Roboto',
+  fontFamily: mono,
   fontSize: 15,
   height: 1.4,
-  color: Color(0xff405778),
+  color: ink,
 );
 
 class _Sheet extends StatelessWidget {
@@ -36,10 +37,14 @@ class WorkloadGuide extends StatelessWidget {
   final bool live;
   @override
   Widget build(BuildContext context) => _Sheet([
-    if (live) const Text('Live activity', style: _heading),
+    SheetHeading(
+      live ? 'Live activity' : 'Reading the map',
+      live ? Icons.sensors : Icons.grid_view_rounded,
+      close: 'Close map guide',
+    ),
     if (live)
       const Text(
-        'Each numbered core has two threads, A on the left and B on the right. Blue means executing, amber means waiting and slate means idle. Mint pulses mark active threads. The lower bars count L1 and L2 touches. Tap a core to see both threads and its relative heat.',
+        'Each numbered core has two threads, A on the left and B on the right. A moving dot means active, a dash means waiting and a blank strip means idle. The lower bars count L1 and L2 touches. Tap a core to see both threads and its relative heat.',
         style: _body,
       ),
     if (live)
@@ -47,8 +52,8 @@ class WorkloadGuide extends StatelessWidget {
         'Each thread runs a separate copy of a scripted job. The two streams start at different ticks and share one modeled issue slot per core. This is a teaching rule. Presets loop and switching starts a new timeline while keeping your view.',
         style: _body,
       ),
+    if (live) const Text('Reading the map', style: _heading),
     ...const [
-      Text('Reading the map', style: _heading),
       Text(
         '$processor · Illustrative model only. Ticks show an ordering of events. They do not measure time, performance or temperatures.',
         style: _body,
@@ -60,22 +65,24 @@ class WorkloadGuide extends StatelessWidget {
     ],
     if (!live)
       const Text(
-        'Blue cores issue or finish work. Amber cores wait for an input or a memory response. Slate cores have no job this tick. Each modeled core looks at four instructions at a time and starts at most one per tick. Independent work may pass a blocked operation.',
+        'A dot marks a core issuing or finishing work. A dash means it is waiting for input or memory. A number alone means idle. Each modeled core looks at four instructions at a time and starts at most one per tick. Independent work may pass a blocked operation.',
         style: _body,
       ),
     ...const [
       Text(
-        'The amber down arrow counts requests to the I/O die. The mint up arrow counts replies. I/O counts requests being serviced. After misses in L1, L2 and L3, data from RAM can pass through the L3 interface without filling L3.',
+        'The down arrow counts requests to the I/O die. The up arrow counts replies. I/O counts requests being serviced. After misses in L1, L2 and L3, data from RAM can pass through the L3 interface without filling L3.',
         style: _body,
       ),
+      Divider(),
       Text('Simulated heat', style: _heading),
       Text(
-        'Heat colors follow recent core activity, L3 touches, transfers and memory service. The colors fade as activity slows. These are illustrative weights with no temperature units. Tap Heat again to restore activity colors.',
+        'The bars track recent core activity, L3 touches, transfers and memory service. The bars get shorter as activity slows. These are illustrative weights with no temperature units. Tap Heat again to restore the activity map.',
         style: _body,
       ),
+      Divider(),
       Text('Cache map', style: _heading),
       Text(
-        'The two halves of each site count L1 and L2 touches over four ticks. The six L3 bars on each die show traffic by core in number order. A lookup counts once at each level it checks. A return from RAM adds one touch at all three levels. Gold means four or more touches.',
+        'The two halves of each site count L1 and L2 touches over four ticks. The six L3 bars on each die show traffic by core in number order. A lookup counts once at each level it checks. A return from RAM adds one touch at all three levels. A full bar means four or more touches.',
         style: _body,
       ),
     ],
@@ -112,17 +119,31 @@ class _ComparisonState extends State<WorkloadComparison> {
           style: TextStyle(
             fontSize: value is String ? 12 : 15,
             fontWeight: FontWeight.bold,
-            color: heading ? const Color(0xff165be3) : const Color(0xff122442),
+            color: ink,
           ),
         ),
       ),
     );
-    return Row(
-      children: [
-        Expanded(flex: 4, child: Text(label, style: _body)),
-        cell(left),
-        cell(right),
-      ],
+    return Container(
+      padding: const EdgeInsets.only(bottom: 8),
+      decoration: BoxDecoration(
+        border: Border(bottom: heading ? outline : rule),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 4,
+            child: Text(
+              label,
+              style: heading
+                  ? _body.copyWith(fontWeight: FontWeight.bold)
+                  : _body,
+            ),
+          ),
+          cell(left),
+          cell(right),
+        ],
+      ),
     );
   }
 
@@ -130,7 +151,11 @@ class _ComparisonState extends State<WorkloadComparison> {
   Widget build(BuildContext context) {
     final b = widget.current;
     return _Sheet([
-      const Text('Compare runs', style: _heading),
+      const SheetHeading(
+        'Compare runs',
+        Icons.compare_arrows,
+        close: 'Close comparison',
+      ),
       const Text('$processor · Full runs', style: _body),
       const Text('Choose a baseline or keep the pinned run.', style: _body),
       Wrap(
@@ -199,7 +224,12 @@ class _EditorState extends State<InstructionEditor> {
   Widget build(BuildContext context) {
     final preview = code.isEmpty ? null : WorkloadRun.sandbox(code);
     return _Sheet([
-      const Text('Instruction sandbox', style: _heading),
+      const SheetHeading(
+        'Instruction sandbox',
+        Icons.code,
+        fill: panel,
+        close: 'Close editor',
+      ),
       const Text(
         'Build up to eight operations on Core 1. LD reads 7 from the chosen source. ADD +1 and MUL ×2 use the previous result, starting from 1. ADD 2+3 is independent.',
         style: _body,
@@ -209,11 +239,12 @@ class _EditorState extends State<InstructionEditor> {
         runSpacing: 4,
         children: [
           for (final op in Instruction.values)
-            ActionChip(
-              label: Text(op.label),
+            TextButton(
+              style: keyStyle(raised: false, inset: 7),
               onPressed: code.length == 8
                   ? null
                   : () => setState(() => code.add(op)),
+              child: KeyLabel(op.label, icon: Icons.add),
             ),
         ],
       ),
@@ -241,6 +272,7 @@ class _EditorState extends State<InstructionEditor> {
         for (int i = 0; i < code.length; i++) _line(i, preview.sandboxOps[i]),
       ],
       FilledButton.icon(
+        style: keyStyle(),
         onPressed: code.isEmpty
             ? null
             : () =>
@@ -260,37 +292,43 @@ class _EditorState extends State<InstructionEditor> {
       fontSize: 13,
       fontWeight: s == null ? FontWeight.bold : FontWeight.normal,
     );
-    return Row(
-      children: [
-        Expanded(
-          flex: 4,
-          child: Text(
-            s == null ? 'Operation' : '${i! + 1} ${s.op.label}',
-            style: style,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(bottom: i == null ? outline : rule),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 4,
+            child: Text(
+              s == null ? 'Operation' : '${i! + 1} ${s.op.label}',
+              style: style,
+            ),
           ),
-        ),
-        Expanded(
-          flex: 2,
-          child: Text(
-            s == null ? 'Ticks' : '${s.start + 1}–${s.end}',
-            style: style,
+          Expanded(
+            flex: 2,
+            child: Text(
+              s == null ? 'Ticks' : '${s.start + 1}–${s.end}',
+              style: style,
+            ),
           ),
-        ),
-        Expanded(
-          flex: 2,
-          child: Text(s == null ? 'Result' : '${s.result}', style: style),
-        ),
-        SizedBox(
-          width: 44,
-          child: i == null
-              ? null
-              : IconButton(
-                  tooltip: 'Remove operation ${i + 1}',
-                  onPressed: () => setState(() => code.removeAt(i)),
-                  icon: const Icon(Icons.remove_circle_outline, size: 20),
-                ),
-        ),
-      ],
+          Expanded(
+            flex: 2,
+            child: Text(s == null ? 'Result' : '${s.result}', style: style),
+          ),
+          SizedBox(
+            width: 44,
+            child: i == null
+                ? null
+                : IconButton(
+                    style: keyStyle(raised: false, inset: 4),
+                    tooltip: 'Remove operation ${i + 1}',
+                    onPressed: () => setState(() => code.removeAt(i)),
+                    icon: const Icon(Icons.remove_circle_outline, size: 20),
+                  ),
+          ),
+        ],
+      ),
     );
   }
 }

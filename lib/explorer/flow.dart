@@ -6,12 +6,13 @@ import 'package:flutter/painting.dart';
 import 'camera.dart';
 import 'data.dart';
 import 'meshes.dart';
+import 'palette.dart';
 import 'stage_animation.dart';
 
 /// Four rows of two on-chip blocks, with DRAM outside the upper edge.
 class FlowTrace {
   FlowTrace() {
-    mesh.box('', 0, -.14, .77, 6.46, .26, 6.05, 0xd4e3fa, 0);
+    mesh.box('', 0, -.14, .77, 6.46, .26, 6.05, lavender.toARGB32(), 0);
     for (int i = 0; i < stages.length; i++) {
       mesh.box(
         stages[i].$1,
@@ -21,7 +22,7 @@ class FlowTrace {
         2.40,
         .16,
         1.02,
-        i == 0 ? 0x157367 : 0x203e69,
+        i == 0 ? sky.toARGB32() : panel.toARGB32(),
         1,
       );
       _text.add(label(stages[i].$1, 13));
@@ -34,10 +35,10 @@ class FlowTrace {
     text: TextSpan(
       text: s,
       style: TextStyle(
-        fontFamily: 'JetBrains Mono',
+        fontFamily: mono,
         fontSize: size,
         height: 1,
-        color: const Color(0xffffffff),
+        color: ink,
         fontWeight: FontWeight.w600,
       ),
     ),
@@ -147,14 +148,14 @@ class FlowTrace {
     c.drawPath(
       _path,
       _ink
-        ..color = const Color(0xddffffff)
+        ..color = panel
         ..strokeWidth = 4.5 * scale,
     );
     c.drawPath(
       _path,
       _ink
-        ..strokeWidth = 2.3 * scale
-        ..color = i <= step ? const Color(0xff1060d9) : const Color(0xff6084af),
+        ..strokeWidth = (i <= step ? 2.5 : 1.2) * scale
+        ..color = ink,
     );
     if (i == step) {
       final transfer = playing ? progress : _time;
@@ -164,7 +165,15 @@ class FlowTrace {
         4 * scale,
         _ink
           ..style = PaintingStyle.fill
-          ..color = const Color(0xffffaf32),
+          ..color = mint,
+      );
+      c.drawCircle(
+        Offset.zero,
+        4 * scale,
+        _ink
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.6 * scale
+          ..color = ink,
       );
     }
     c.restore();
@@ -181,7 +190,14 @@ class FlowTrace {
       _badge,
       _ink
         ..style = PaintingStyle.fill
-        ..color = const Color(0xff56769f),
+        ..color = sky,
+    );
+    canvas.drawRRect(
+      _badge,
+      _ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = ink,
     );
     canvas.translate(-_cpu.width / 2, -_cpu.height / 2);
     _cpu.paint(canvas, Offset.zero);
@@ -200,7 +216,14 @@ class FlowTrace {
           _active,
           _ink
             ..style = PaintingStyle.fill
-            ..color = const Color(0xff1556ba),
+            ..color = butter,
+        );
+        canvas.drawRRect(
+          _active,
+          _ink
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = ink,
         );
         canvas.save();
         canvas.translate(-48, -10);
@@ -224,7 +247,7 @@ class FlowTrace {
 
   static final _badge = RRect.fromRectAndRadius(
     const Rect.fromLTRB(-17, -8, 17, 8),
-    const Radius.circular(4),
+    const Radius.circular(6),
   );
   static final _active = RRect.fromRectAndRadius(
     const Rect.fromLTRB(-50, -22, 50, 22),

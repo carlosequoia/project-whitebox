@@ -9,6 +9,7 @@ import 'data.dart';
 import 'game_lifecycle.dart';
 import 'heat_trace.dart';
 import 'meshes.dart';
+import 'palette.dart';
 import 'workload.dart';
 
 enum WorkloadView { activity, cache, thermal }
@@ -142,53 +143,41 @@ class WorkloadGame extends Game with GameLifecycle {
     if (clock.advance(dt)) revision.value++;
   }
 
-  static const active = Color(0xff1666e8),
-      waiting = Color(0xffffb143),
-      idle = Color(0xff496181),
-      _navy = Color(0xff0e2444),
-      _white = Color(0xffffffff),
-      _mint = Color(0xff68ffdc);
-  static const ramp = [
-    Color(0xff314c70),
-    Color(0xff1468ba),
-    Color(0xff099fae),
-    Color(0xff4fe2c2),
-    Color(0xffffdc6a),
-  ];
-  static const heatRamp = [
-    Color(0xff283975),
-    Color(0xff286cd0),
-    Color(0xff9545a5),
-    Color(0xffdf4862),
-    Color(0xffff983c),
-    Color(0xffffe57a),
-  ];
-  static final _thermalColors = List.generate(101, (i) {
-    final segment = min(4, i ~/ 20);
-    return Color.lerp(
-      heatRamp[segment],
-      heatRamp[segment + 1],
-      i / 20 - segment,
-    )!;
-  });
+  static const active = mint, waiting = lavender, idle = panel;
+  static final ramp = List.generate(5, (i) => Color.lerp(panel, sky, i / 4)!);
+  static final heatRamp = List.generate(
+    6,
+    (i) => Color.lerp(sky, lavender, i / 5)!,
+  );
+  static final _thermalColors = List.generate(
+    101,
+    (i) => Color.lerp(sky, lavender, i / 100)!,
+  );
+
   Color _heatColor(int zone) =>
       _thermalColors[(heatTrace.sample(clock, zone) * 100).round()];
-  final _vignette = Paint()
-    ..shader = RadialGradient(
-      colors: const [Color(0x00ffffff), Color(0x44051836)],
-      radius: .68,
-    ).createShader(_tile);
+
   final _routes = Path(), _pads = Path();
   final _tracePaint = Paint()
     ..color = const Color(0xff66b4a3)
     ..style = PaintingStyle.stroke
     ..strokeWidth = .012;
   final _paint = Paint();
-  final _ring = Paint()
-    ..color = _white
+  final _edge = Paint()
+    ..color = ink
     ..style = PaintingStyle.stroke
-    ..strokeWidth = .028;
-  static const _die = Rect.fromLTRB(-.87, -.61, .87, .61),
+    ..strokeWidth = .017;
+  final _ring = Paint()
+    ..color = butter
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = .04;
+  final _outer = Paint()
+    ..color = ink
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = .068;
+  final _barPath = Path();
+  static const _badge = Rect.fromLTRB(-.43, -.995, .43, -.72),
+      _die = Rect.fromLTRB(-.87, -.61, .87, .61),
       _tile = Rect.fromLTRB(-.19, -.18, .19, .18),
       _left = Rect.fromLTRB(-.19, -.18, 0, .18),
       _right = Rect.fromLTRB(0, -.18, .19, .18),
@@ -197,7 +186,6 @@ class WorkloadGame extends Game with GameLifecycle {
       _bus = Rect.fromLTRB(-1.43, .18, 1.43, .62),
       _controller = Rect.fromLTRB(-1.43, .73, 1.43, 1.39),
       _lane = Rect.fromLTRB(-.072, -.36, .072, .18),
-      _pulse = Rect.fromLTRB(-.041, .126, .041, .158),
       _meter = Rect.fromLTRB(-.021, -.044, .021, .044),
       _packet = Rect.fromLTRB(-.028, -.054, .028, .054);
   final _cross = Path()
@@ -205,38 +193,25 @@ class WorkloadGame extends Game with GameLifecycle {
     ..lineTo(.08, .08)
     ..moveTo(-.08, .08)
     ..lineTo(.08, -.08);
-  final _disabled = Paint()
-    ..color = const Color(0xffa6b8d0)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = .024;
-
-  static TextPainter _text(String text, [Color color = _white]) => TextPainter(
+  static TextPainter _text(String text) => TextPainter(
     text: TextSpan(
       text: text,
-      style: TextStyle(
-        fontFamily: 'JetBrains Mono',
+      style: const TextStyle(
+        fontFamily: mono,
         fontWeight: FontWeight.bold,
         fontSize: 32,
-        color: color,
+        color: ink,
       ),
     ),
     textDirection: TextDirection.ltr,
   )..layout();
-
-  final _numbers = [
-    for (final color in [_white, _navy])
-      for (var i = 1; i <= 12; i++) _text('$i', color),
-  ];
+  final _numbers = [for (int i = 1; i <= 12; i++) _text('$i')];
   final _labels = [
     _text(dies[0].name),
     _text(dies[1].name),
     _text('L3'),
     _text('Infinity Fabric'),
     _text('I/O die'),
-    _text('Memory controller', _mint),
-    _text('Infinity Fabric', _navy),
-    _text('I/O die', _navy),
-    _text('Memory controller', _navy),
     _text('Memory controller'),
   ];
 
@@ -258,30 +233,63 @@ class WorkloadGame extends Game with GameLifecycle {
   void _rect(Canvas canvas, Rect rect, Color color) =>
       canvas.drawRect(rect, _paint..color = color);
 
-  static const _thread = Rect.fromLTRB(-.088, -.18, .088, .18),
-      _bar = Rect.fromLTRB(-.08, .123, .08, .16),
-      _tag = Rect.fromLTRB(-.107, -.085, .107, .085);
+  static const _thread = Rect.fromLTRB(-.095, -.18, .095, .18),
+      _dash = Rect.fromLTRB(-.055, -.018, .055, .018),
+      _tag = Rect.fromLTRB(-.107, -.087, .107, .087);
+
+  void _meterBar(
+    Canvas canvas,
+    double x,
+    double y,
+    double width,
+    double height,
+  ) {
+    if (width <= 0 || height <= 0) return;
+    _barPath
+      ..reset()
+      ..moveTo(x, y)
+      ..relativeLineTo(width, 0)
+      ..relativeLineTo(0, height)
+      ..relativeLineTo(-width, 0)
+      ..close();
+    canvas.drawPath(_barPath, _paint..color = ink);
+  }
+
+  // Match the legend even in grayscale. A moving dot is active, a short
+  // stroke is waiting and a blank strip is idle.
+  void _activity(Canvas canvas, Activity activity, double distance) {
+    if (activity == Activity.idle) return;
+    canvas.save();
+    canvas.translate(0, -.125);
+    if (activity == Activity.active) {
+      canvas.translate((clock.position - clock.index - .5) * distance, 0);
+      canvas.drawCircle(Offset.zero, .036, _paint..color = ink);
+    } else {
+      _rect(canvas, _dash, ink);
+    }
+    canvas.restore();
+  }
+
+  Color _stateColor(Activity state) => switch (state) {
+    Activity.active => active,
+    Activity.idle => idle,
+    _ => waiting,
+  };
 
   void _threads(Canvas canvas, CoreTick state, int core) {
-    final phase = clock.position - clock.index;
     for (int i = 0; i < 2; i++) {
-      final thread = state.threads[i];
+      final activity = state.threads[i].activity;
       canvas.save();
-      canvas.translate(i == 0 ? -.097 : .097, 0);
-      _rect(canvas, _thread, switch (thread.activity) {
-        Activity.active => active,
-        Activity.idle => idle,
-        _ => waiting,
-      });
-      _rect(canvas, _bar, ramp[min(4, i == 0 ? state.l1 : state.l2)]);
-      if (thread.activity == Activity.active) {
-        canvas.translate((phase - .5) * .08, -.275);
-        _rect(canvas, _pulse, _mint);
-      }
+      canvas.translate(i == 0 ? -.095 : .095, 0);
+      _rect(canvas, _thread, _stateColor(activity));
+      _activity(canvas, activity, .078);
+      final count = min(4, i == 0 ? state.l1 : state.l2);
+      _meterBar(canvas, -.075, .118, count * .0375, .035);
       canvas.restore();
     }
-    _rect(canvas, _tag, _navy);
-    _label(canvas, _numbers[core], 0, 0, .148);
+    _meterBar(canvas, -.007, -.18, .014, .36);
+    _rect(canvas, _tag, panel);
+    _label(canvas, _numbers[core], 0, 0, .16);
   }
 
   void _sites(Canvas canvas, WorkloadFrame frame) {
@@ -291,43 +299,41 @@ class WorkloadGame extends Game with GameLifecycle {
       canvas.save();
       canvas.translate(siteX(site), siteZ(site));
       if (core == null) {
-        _rect(canvas, _tile, const Color(0xff233750));
-        canvas.drawPath(_cross, _disabled);
+        _rect(canvas, _tile, panel);
+        canvas.drawPath(_cross, _edge);
       } else {
         final state = frame.cores[core];
         if (thermal) {
           _rect(canvas, _tile, _heatColor(core));
-          canvas.drawRect(_tile, _vignette);
-          final bright = heatTrace.sample(clock, core) >= .65;
-          _label(canvas, _numbers[core + (bright ? 12 : 0)], 0, 0, .214);
+          _label(canvas, _numbers[core], 0, -.02, .21);
+          _meterBar(
+            canvas,
+            -.15,
+            .113,
+            .30 * heatTrace.sample(clock, core),
+            .04,
+          );
         } else if (view == WorkloadView.cache) {
-          _rect(canvas, _left, ramp[min(4, state.l1)]);
-          _rect(canvas, _right, ramp[min(4, state.l2)]);
+          final first = min(4, state.l1), second = min(4, state.l2);
+          _rect(canvas, _left, ramp[first]);
+          _rect(canvas, _right, ramp[second]);
+          _meterBar(canvas, -.007, -.18, .014, .36);
+          _meterBar(canvas, -.155, .145 - .072 * first, .12, .072 * first);
+          _meterBar(canvas, .035, .145 - .072 * second, .12, .072 * second);
         } else if (live) {
           _threads(canvas, state, core);
         } else {
-          final color = switch (state.activity) {
-            Activity.active => active,
-            Activity.idle => idle,
-            _ => waiting,
-          };
-          _rect(canvas, _tile, color);
-          if (state.activity == Activity.active) {
-            canvas.save();
-            canvas.translate((clock.position - clock.index - .5) * .28, 0);
-            _rect(canvas, _pulse, _mint);
-            canvas.restore();
-          }
-          _label(
-            canvas,
-            _numbers[core + (color == waiting ? 12 : 0)],
-            0,
-            0,
-            .214,
-          );
+          _rect(canvas, _tile, _stateColor(state.activity));
+          _activity(canvas, state.activity, .21);
+          _label(canvas, _numbers[core], 0, .017, .209);
         }
       }
-      if (selected == site) canvas.drawRect(_tile, _ring);
+      if (selected == site) {
+        canvas.drawRect(_tile, _outer);
+        canvas.drawRect(_tile, _ring);
+      } else {
+        canvas.drawRect(_tile, _edge);
+      }
       canvas.restore();
     }
   }
@@ -335,7 +341,7 @@ class WorkloadGame extends Game with GameLifecycle {
   void _link(Canvas canvas, int die, WorkloadFrame frame) {
     canvas.save();
     canvas.translate(dies[die].x, 0);
-    _rect(canvas, _lane, thermal ? _heatColor(HeatTrace.fabric) : _navy);
+    _rect(canvas, _lane, thermal ? _heatColor(HeatTrace.fabric) : ink);
     for (int i = 0; i < 2; i++) {
       final count = i == 0 ? frame.requests[die] : frame.replies[die];
       final phase = clock.position - clock.index;
@@ -346,7 +352,7 @@ class WorkloadGame extends Game with GameLifecycle {
           i == 0 ? -.035 : .035,
           -.36 + .54 * (i == 0 ? t : 1 - t),
         );
-        _rect(canvas, _packet, i == 0 ? waiting : _mint);
+        _rect(canvas, _packet, i == 0 ? sky : mint);
         canvas.restore();
       }
     }
@@ -354,7 +360,7 @@ class WorkloadGame extends Game with GameLifecycle {
   }
 
   @override
-  Color backgroundColor() => _white;
+  Color backgroundColor() => panel;
 
   @override
   void render(Canvas canvas) {
@@ -368,7 +374,8 @@ class WorkloadGame extends Game with GameLifecycle {
     canvas.save();
     orbit.onPlane(canvas, .2);
     final frame = clock.frame;
-    _rect(canvas, _io, _navy);
+    _rect(canvas, _io, panel);
+    canvas.drawRect(_io, _edge);
     _rect(
       canvas,
       _bus,
@@ -384,39 +391,48 @@ class WorkloadGame extends Game with GameLifecycle {
       thermal
           ? _heatColor(HeatTrace.controller)
           : frame.io > 0
-          ? const Color(0xff006e73)
-          : const Color(0xff1e395c),
+          ? active
+          : idle,
     );
+    canvas.drawRect(_bus, _edge);
+    canvas.drawRect(_controller, _edge);
+    if (thermal) {
+      _meterBar(
+        canvas,
+        -1.33,
+        .544,
+        2.66 * heatTrace.sample(clock, HeatTrace.fabric),
+        .04,
+      );
+      _meterBar(
+        canvas,
+        -1.33,
+        1.31,
+        2.66 * heatTrace.sample(clock, HeatTrace.controller),
+        .04,
+      );
+    } else if (frame.reads + frame.returns > 0) {
+      _meterBar(canvas, -1.33, .544, 2.66, .025);
+    }
     // One light per in-flight I/O service, up to twelve per side.
     for (int i = 0; !thermal && i < min(24, frame.io); i++) {
       canvas.save();
       canvas.translate((i.isEven ? -1 : 1) * (.52 + (i ~/ 2) * .072), .91);
-      _rect(canvas, _meter, _mint);
+      _rect(canvas, _meter, ink);
       canvas.restore();
     }
-    final brightBus =
-        thermal && heatTrace.sample(clock, HeatTrace.fabric) >= .65;
-    final brightIO =
-        thermal && heatTrace.sample(clock, HeatTrace.controller) >= .65;
-    _label(canvas, _labels[brightBus ? 6 : 3], 0, .4, .204);
-    _label(canvas, _labels[brightIO ? 7 : 4], 0, .91, .2);
-    _label(
-      canvas,
-      _labels[brightIO
-          ? 8
-          : thermal
-          ? 9
-          : 5],
-      0,
-      1.2,
-      .19,
-    );
+    _label(canvas, _labels[3], 0, .4, .204);
+    _label(canvas, _labels[4], 0, .91, .2);
+    _label(canvas, _labels[5], 0, 1.18, .18);
     for (int d = 0; d < 2; d++) {
       _link(canvas, d, frame);
       canvas.save();
       canvas.translate(dies[d].x, dies[d].z);
-      _rect(canvas, _die, _navy);
-      _label(canvas, _labels[d], 0, -.87, .218);
+      _rect(canvas, _die, panel);
+      canvas.drawRect(_die, _edge);
+      _rect(canvas, _badge, sky);
+      canvas.drawRect(_badge, _edge);
+      _label(canvas, _labels[d], 0, -.86, .2);
       _label(canvas, _labels[2], -.64, 0, .19);
       // Six L3 contributions, in local core order, not physical banks.
       for (int c = 0; c < 6; c++) {
@@ -429,6 +445,11 @@ class WorkloadGame extends Game with GameLifecycle {
               ? _heatColor(HeatTrace.l3 + d)
               : ramp[min(4, frame.cores[d * 6 + c].l3)],
         );
+        canvas.drawRect(_bank, _edge);
+        final amount = thermal
+            ? heatTrace.sample(clock, HeatTrace.l3 + d)
+            : min(4, frame.cores[d * 6 + c].l3) / 4;
+        _meterBar(canvas, -.038, .09 - .18 * amount, .076, .18 * amount);
         canvas.restore();
       }
       canvas.restore();

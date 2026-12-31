@@ -1,50 +1,36 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/data.dart';
-
-const _noteStyle = TextStyle(
-  fontFamily: 'Roboto',
-  fontSize: 14,
-  height: 1.4,
-  color: Color(0xff536682),
-);
+import 'cpu_theme.dart';
 
 class SpecsSheet extends StatelessWidget {
   const SpecsSheet({super.key});
   @override
   Widget build(BuildContext context) => SafeArea(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(24, 0, 24, 26),
+      padding: const EdgeInsets.fromLTRB(18, 0, 18, 26),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  processor,
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Close specs',
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
-              ),
-            ],
+          const SheetHeading(
+            processor,
+            Icons.list_alt_rounded,
+            close: 'Close specs',
           ),
+          const SizedBox(height: 12),
           for (final entry in specs.entries) ...[
-            const Divider(color: Color(0xffe4ebf5)),
+            const Divider(),
             _SpecRow(entry),
             if (specNotes[entry.key] case final note?) ...[
-              Text(note, style: _noteStyle),
+              Text(note, style: copyStyle),
               const SizedBox(height: 6),
             ],
           ],
-          const Divider(color: Color(0xffe4ebf5)),
+          const Divider(),
+          const SizedBox(height: 10),
           const Text(
             'The diagrams use illustrative positions and sizes. The labs simulate timing and activity. They do not read processor sensors.',
-            style: _noteStyle,
+            style: copyStyle,
           ),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
@@ -53,10 +39,12 @@ class SpecsSheet extends StatelessWidget {
             children: [
               for (final (name, scope, url) in specSources) ...[
                 Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
-                Text(scope, style: _noteStyle),
+                Text(scope, style: copyStyle),
                 SelectableText(
                   url,
-                  style: _noteStyle.copyWith(color: const Color(0xff165be3)),
+                  style: copyStyle.copyWith(
+                    decoration: TextDecoration.underline,
+                  ),
                 ),
                 const SizedBox(height: 16),
               ],
@@ -74,15 +62,12 @@ class _SpecRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 5),
+    padding: const EdgeInsets.symmetric(vertical: 9),
     child: LayoutBuilder(
       builder: (context, bounds) {
         final stacked =
             bounds.maxWidth < 20 * MediaQuery.textScalerOf(context).scale(14);
-        final label = Text(
-          entry.key,
-          style: const TextStyle(color: Color(0xff536682)),
-        );
+        final label = Text(entry.key, style: const TextStyle(color: ink));
         final value = Text(
           entry.value,
           textAlign: stacked ? TextAlign.start : TextAlign.end,

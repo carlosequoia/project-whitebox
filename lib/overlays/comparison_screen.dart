@@ -2,12 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../explorer/data.dart';
 import '../explorer/prototype/comparison_game.dart';
+import 'cpu_theme.dart';
 import 'orbit_viewport.dart';
-
-const _ink = Color(0xff122442),
-    _blue = Color(0xff165be3),
-    _muted = Color(0xff536682),
-    _panel = Color(0xfff1f6fd);
 
 class ComparisonScreen extends StatefulWidget {
   const ComparisonScreen({super.key});
@@ -19,32 +15,41 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
   late final game = ComparisonGame();
 
   Widget _option(String label, bool selected, VoidCallback? action) => Expanded(
-    child: TextButton(
-      style: TextButton.styleFrom(
-        minimumSize: const Size(0, 42),
-        padding: const EdgeInsets.symmetric(horizontal: 5),
-        foregroundColor: selected ? Colors.white : _ink,
-        backgroundColor: selected ? _ink : _panel,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      ),
-      onPressed: action,
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(label, style: const TextStyle(fontWeight: FontWeight.bold)),
+    child: Semantics(
+      selected: selected,
+      child: TextButton(
+        style: keyStyle(
+          selected: selected,
+          fill: sky,
+          inset: 5,
+          fontSize: 13,
+          minimum: const Size(0, 44),
+        ),
+        onPressed: action,
+        child: KeyLabel(label),
       ),
     ),
   );
 
-  Widget _switch(List<Widget> children) => DecoratedBox(
-    decoration: BoxDecoration(
-      borderRadius: BorderRadius.circular(14),
-      color: _panel,
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(3),
-      child: Row(children: children),
-    ),
-  );
+  Widget _switch(List<Widget> children) => Row(children: children);
+
+  Widget _notice() {
+    if (game.error case final error?) {
+      return StatusTag(error, icon: Icons.error_outline, fill: pink);
+    }
+    if (game.selection case final selection?) {
+      return StatusTag(
+        selection,
+        icon: Icons.center_focus_strong,
+        fill: butter,
+      );
+    }
+    return const StatusTag(
+      'Tap a part · Drag to orbit · Pinch to zoom',
+      icon: Icons.touch_app_outlined,
+      fill: panel,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -78,7 +83,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                           children: [
                             Row(
                               children: [
-                                const Icon(Icons.memory_rounded, color: _blue),
+                                const PackageMark(size: 28),
                                 const SizedBox(width: 8),
                                 const Expanded(
                                   child: FittedBox(
@@ -87,7 +92,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                     child: Text(
                                       'Render lab · 9.5',
                                       style: TextStyle(
-                                        color: _blue,
+                                        color: ink,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 16,
                                       ),
@@ -95,6 +100,10 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                   ),
                                 ),
                                 IconButton(
+                                  style: keyStyle(
+                                    fill: game.spinning ? mint : panel,
+                                    inset: 5,
+                                  ),
                                   tooltip: game.spinning
                                       ? 'Pause orbit'
                                       : 'Spin',
@@ -103,7 +112,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                     game.spinning
                                         ? Icons.pause
                                         : Icons.play_arrow,
-                                    color: _ink,
+                                    color: ink,
                                   ),
                                 ),
                                 IconButton(
@@ -111,7 +120,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                   onPressed: game.reset,
                                   icon: const Icon(
                                     Icons.restart_alt,
-                                    color: _ink,
+                                    color: ink,
                                   ),
                                 ),
                               ],
@@ -122,7 +131,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                 style: TextStyle(
                                   fontSize: 25,
                                   fontWeight: FontWeight.bold,
-                                  color: _ink,
+                                  color: ink,
                                 ),
                               ),
                             ),
@@ -156,24 +165,14 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                         padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
                         child: Column(
                           children: [
-                            FittedBox(
-                              child: Text(
-                                game.error ?? game.selection ?? 'Tap a part · Drag to orbit · Pinch to zoom',
-                                style: TextStyle(
-                                  color: game.selection == null
-                                      ? _muted
-                                      : _blue,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
+                            FittedBox(fit: BoxFit.scaleDown, child: _notice()),
                             const SizedBox(height: 6),
                             Row(
                               children: [
                                 const Icon(
                                   Icons.wb_sunny_outlined,
                                   size: 19,
-                                  color: _muted,
+                                  color: ink,
                                 ),
                                 const SizedBox(width: 7),
                                 if (MediaQuery.textScalerOf(context)
@@ -181,7 +180,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                     18)
                                   const Text(
                                     'Light',
-                                    style: TextStyle(color: _ink),
+                                    style: TextStyle(color: ink),
                                   ),
                                 Expanded(
                                   child: Semantics(
@@ -190,7 +189,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                       value: game.light,
                                       min: -3.14,
                                       max: 3.14,
-                                      activeColor: _blue,
+                                      activeColor: ink,
                                       onChanged: game.prototype
                                           ? (value) => setState(
                                               () => game.light = value,
@@ -202,7 +201,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                 Text(
                                   game.prototype ? 'Studio' : 'Fixed',
                                   style: const TextStyle(
-                                    color: _muted,
+                                    color: ink,
                                     fontSize: 12,
                                   ),
                                 ),
@@ -230,7 +229,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                     child: Text(
                                       'Flutter · 60-frame average',
                                       style: TextStyle(
-                                        color: _muted,
+                                        color: ink,
                                         fontSize: 12,
                                       ),
                                     ),
@@ -241,7 +240,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                       ? 'Sampling…'
                                       : '${game.interval!.toStringAsFixed(1)} ms',
                                   style: const TextStyle(
-                                    color: _ink,
+                                    color: ink,
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
@@ -251,7 +250,7 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                             const FittedBox(
                               child: Text(
                                 'simplified schematic, not to scale',
-                                style: TextStyle(color: _muted, fontSize: 11),
+                                style: TextStyle(color: ink, fontSize: 11),
                               ),
                             ),
                           ],

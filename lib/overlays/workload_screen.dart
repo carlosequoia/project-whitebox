@@ -7,11 +7,7 @@ import 'orbit_viewport.dart';
 import 'power_sheet.dart';
 import 'instruction_screen.dart';
 import 'workload_sheets.dart';
-
-const _ink = Color(0xff122442),
-    _blue = Color(0xff165be3),
-    _muted = Color(0xff536682),
-    _panel = Color(0xfff1f6fd);
+import 'cpu_theme.dart';
 
 class WorkloadScreen extends StatefulWidget {
   const WorkloadScreen({
@@ -90,7 +86,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: panel,
       constraints: const BoxConstraints(maxWidth: 560),
       builder: (context) {
         dismissed = ModalRoute.of(context)?.completed;
@@ -117,53 +113,68 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
     if (result != null && mounted) baseline = result;
   }
 
+  // The app bar stays mounted while the activity map changes. Read the
+  // selection in itemBuilder so the checkmark and fill always agree.
+  PopupMenuItem<T> _choice<T>(T value, String label, bool selected) =>
+      PopupMenuItem<T>(
+        value: value,
+        padding: EdgeInsets.zero,
+        child: Semantics(
+          selected: selected,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            color: selected ? butter : panel,
+            child: Row(
+              children: [
+                Icon(selected ? Icons.check : Icons.radio_button_off, size: 17),
+                const SizedBox(width: 8),
+                Expanded(child: Text(label)),
+              ],
+            ),
+          ),
+        ),
+      );
+
   Widget _picker(WorkloadRun run) {
     final picker = PopupMenuButton<CpuPreset>(
       tooltip: 'Choose workload',
-      initialValue: run.preset,
       onSelected: game.choose,
       itemBuilder: (_) => [
         for (final preset in CpuPreset.values)
-          PopupMenuItem(value: preset, child: Text(preset.title)),
+          _choice(preset, preset.title, run.preset == preset),
       ],
-      child: Container(
-        height: 42,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: _panel,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Row(
-          children: [
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  run.title,
-                  style: const TextStyle(
-                    color: _ink,
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                  ),
+      style: keyStyle(fill: sky, inset: 6, minimum: const Size(48, 42)),
+      icon: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                run.title,
+                style: const TextStyle(
+                  fontFamily: mono,
+                  color: ink,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
                 ),
               ),
             ),
-            const Icon(Icons.expand_more, color: _blue, size: 20),
-          ],
-        ),
+          ),
+          const Icon(Icons.expand_more, size: 20),
+        ],
       ),
     );
     final controls = [
       for (final mode in [WorkloadView.cache, WorkloadView.thermal])
-        Padding(
-          padding: const EdgeInsets.only(left: 5),
+        Semantics(
+          selected: game.view == mode,
           child: TextButton(
-            style: TextButton.styleFrom(
-              minimumSize: const Size(0, 42),
-              padding: const EdgeInsets.symmetric(horizontal: 9),
-              foregroundColor: game.view == mode ? Colors.white : _blue,
-              backgroundColor: game.view == mode ? _ink : _panel,
+            style: keyStyle(
+              inset: 7,
+              fontSize: 13,
+              selected: game.view == mode,
             ),
             onPressed: () => game.toggleView(mode),
             child: Text(mode == WorkloadView.cache ? 'Cache map' : 'Heat'),
@@ -190,10 +201,47 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
   }
 
   Widget _key(Color color, String title) => Row(
+    mainAxisSize: MainAxisSize.min,
     children: [
-      Icon(Icons.square_rounded, color: color, size: 14),
+      Container(
+        width: 17,
+        height: 17,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: color,
+          border: Border.all(color: ink),
+          borderRadius: corners,
+        ),
+        child: color == WorkloadGame.idle
+            ? null
+            : Icon(
+                color == WorkloadGame.active ? Icons.circle : Icons.remove,
+                size: color == WorkloadGame.active ? 8 : 13,
+                color: ink,
+              ),
+      ),
       const SizedBox(width: 4),
-      Text(title, style: const TextStyle(color: _ink, fontSize: 13)),
+      Text(title, style: const TextStyle(color: ink, fontSize: 13)),
+    ],
+  );
+
+  Widget _scale(List<Color> colors) => Row(
+    children: [
+      for (final (i, color) in colors.indexed)
+        Container(
+          width: 19,
+          height: 17,
+          alignment: Alignment.bottomCenter,
+          decoration: BoxDecoration(
+            color: color,
+            border: Border.all(color: ink, width: .7),
+          ),
+          child: SizedBox(
+            height: 13 * i / (colors.length - 1),
+            width: 6,
+            child: const ColoredBox(color: ink),
+          ),
+        ),
     ],
   );
 
@@ -208,12 +256,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               const Text("Cool"),
-              Row(
-                children: [
-                  for (final color in WorkloadGame.heatRamp)
-                    Container(width: 16, height: 12, color: color),
-                ],
-              ),
+              _scale(WorkloadGame.heatRamp),
               const Text("Hot"),
             ]
           : game.view == WorkloadView.cache
@@ -223,12 +266,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                 style: TextStyle(fontWeight: FontWeight.bold),
               ),
               const Text('0'),
-              Row(
-                children: [
-                  for (final color in WorkloadGame.ramp)
-                    Container(width: 20, height: 12, color: color),
-                ],
-              ),
+              _scale(WorkloadGame.ramp),
               const Text('4+ touches'),
             ]
           : widget.live
@@ -244,7 +282,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
               _key(WorkloadGame.active, '${frame.active} active'),
               _key(WorkloadGame.waiting, '${frame.waiting} waiting'),
               _key(WorkloadGame.idle, '${frame.idle} idle'),
-              const Text('× off', style: TextStyle(color: _muted)),
+              const Text('× off', style: TextStyle(color: ink)),
             ],
     ),
   );
@@ -261,8 +299,8 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
       if (widget.live) {
         final band = game.heatTrace.band(clock.index, id);
         return 'CCD ${site.ccd + 1} · Core ${id + 1} · $band\n'
-            'A  ${core.threads.first.description}    B  ${core.threads.last.description}\n'
-            '4 ticks · L1 ${core.l1}   L2 ${core.l2}   L3 ${core.l3}';
+            'A ${core.threads.first.description}\nB ${core.threads.last.description}\n'
+            '4 ticks L1 ${core.l1} L2 ${core.l2} L3 ${core.l3}';
       }
       final state = switch (core.activity) {
         Activity.idle => 'idle',
@@ -282,15 +320,16 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
     }
     if (widget.live) {
       final hint = game.thermal
-          ? 'Relative heat only. No sensor data.'
+          ? 'Relative heat · no sensors'
           : game.view == WorkloadView.cache
-          ? 'L1 and L2 touches over four ticks.'
-          : 'Each core shows threads A | B. Tap to inspect.';
-      return 'Active threads   CCD 1  ${frame.runningByDie[0]}/12   CCD 2  ${frame.runningByDie[1]}/12\n'
-          'L3 touches        CCD 1  ${frame.l3[0]}        CCD 2  ${frame.l3[1]}\n$hint';
+          ? 'L1 | L2 touches · last 4 ticks'
+          : 'Threads A | B · tap to inspect';
+      String totals(int i) =>
+          'CCD ${i + 1}  ${frame.runningByDie[i]}/12 active  L3 ×${frame.l3[i]}';
+      return '${totals(0)}\n${totals(1)}\n$hint';
     }
     if (game.thermal) {
-      return 'Activity warms each region. Idle cores cool gradually. Colors show relative heat in this model. No sensor data is used.';
+      return 'Activity warms each region. Idle cores cool gradually. Bar lengths show relative heat in this model. No sensor data is used.';
     }
     if (game.view == WorkloadView.cache) {
       return 'Last 4 ticks · Left half L1, right half L2.\nL3 touches · CCD 1 = ${frame.l3[0]}   CCD 2 = ${frame.l3[1]}\nTap a site to inspect its cache activity.';
@@ -300,55 +339,77 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
 
   Widget _panelView(WorkloadClock clock) {
     final frame = clock.frame;
-    return Container(
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(18),
+    final small = MediaQuery.sizeOf(context).width < 375;
+    final inspectedSite = widget.openSite == null ? null : game.selected;
+    final tick = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        'Tick ${clock.index + 1} / ${clock.last + 1}',
+        style: const TextStyle(fontWeight: FontWeight.bold),
       ),
+    );
+    final fabric = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: Text(
+        'Fabric ↓${frame.reads} ↑${frame.returns}  I/O ${frame.io}',
+        style: const TextStyle(fontSize: 13),
+      ),
+    );
+    return Container(
+      decoration: surface(),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
       child: Column(
         children: [
           Row(
             children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Tick ${clock.index + 1} / ${clock.last + 1}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: _blue,
-                    ),
-                  ),
-                ),
-              ),
-              Flexible(
-                child: FittedBox(
-                  child: Text(
-                    'Fabric ↓${frame.reads} ↑${frame.returns}  I/O ${frame.io}',
-                    style: const TextStyle(fontSize: 13, color: _ink),
-                  ),
-                ),
-              ),
+              Expanded(child: tick),
+              Expanded(flex: 2, child: fabric),
             ],
           ),
           const SizedBox(height: 4),
+          // Keep the projected sites still while a selection changes. Reserve
+          // the same height for the overview and the per-core readout.
           SizedBox(
-            height: 60,
-            child: SingleChildScrollView(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  _readout(clock),
-                  style: const TextStyle(
-                    fontFamily: 'Roboto',
-                    fontSize: 14,
-                    height: 1.32,
-                    color: _ink,
+            height: widget.live ? (small ? 64 : 76) : 86,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    key: ValueKey(game.selected),
+                    child: Text(
+                      _readout(clock),
+                      style: TextStyle(
+                        fontFamily: mono,
+                        fontSize: small ? 12 : 13,
+                        height: 1.3,
+                        color: ink,
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                if (inspectedSite != null && inspectedSite.core != null) ...[
+                  const SizedBox(width: 5),
+                  Align(
+                    child: SizedBox(
+                      width: small ? 83 : 98,
+                      child: TextButton(
+                        style: keyStyle(fill: sky, inset: 4, fontSize: 13),
+                        onPressed: () => _inspect(inspectedSite),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.open_in_new, size: 16),
+                            KeyLabel('Inspect #${inspectedSite.core! + 1}'),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
           SizedBox(
@@ -359,7 +420,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
               divisions: clock.last == 0 ? 1 : clock.last,
               semanticFormatterCallback: (v) => 'Tick ${v.round() + 1}',
               onChanged: clock.last == 0 ? null : (v) => game.seek(v.round()),
-              activeColor: _blue,
+              activeColor: ink,
             ),
           ),
           FittedBox(
@@ -379,7 +440,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                   icon: const Icon(Icons.skip_previous),
                 ),
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: _blue),
+                  style: keyStyle(fill: clock.playing ? mint : panel),
                   onPressed: game.toggle,
                   icon: Icon(
                     clock.playing
@@ -419,15 +480,35 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
+    backgroundColor: panel,
     appBar: AppBar(
-      backgroundColor: Colors.white,
-      foregroundColor: _ink,
+      backgroundColor: panel,
+      foregroundColor: ink,
+      leadingWidth: 48,
+      titleSpacing: 2,
       title: FittedBox(
-        child: Text(
-          widget.live ? 'Live activity' : 'Workloads',
-          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-        ),
+        fit: BoxFit.scaleDown,
+        child: widget.live && MediaQuery.sizeOf(context).width < 385
+            ? SizedBox(
+                width: MediaQuery.textScalerOf(context).scale(76),
+                child: const Text(
+                  'Live activity',
+                  maxLines: 2,
+                  softWrap: true,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    height: 1.16,
+                  ),
+                ),
+              )
+            : Text(
+                widget.live ? 'Live activity' : 'Workloads',
+                style: const TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
       ),
       actions: [
         if (widget.openSite != null)
@@ -441,9 +522,10 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
             itemBuilder: (_) => [
               for (final site in coreSites)
                 if (site.core != null)
-                  PopupMenuItem(
-                    value: site,
-                    child: Text('CCD ${site.ccd + 1} · Core ${site.core! + 1}'),
+                  _choice(
+                    site,
+                    'CCD ${site.ccd + 1} · Core ${site.core! + 1}',
+                    game.selected == site,
                   ),
             ],
           ),
@@ -458,7 +540,11 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
           TextButton(
             onPressed: () =>
                 _sheet<void>(PowerSheet(game.clock.run, game.clock.index)),
-            child: const Text('Power'),
+            style: keyStyle(fill: lavender, inset: 5, fontSize: 13),
+            child: KeyLabel(
+              'Power',
+              icon: MediaQuery.sizeOf(context).width < 385 ? null : Icons.bolt,
+            ),
           ),
         IconButton(
           tooltip: 'Reset View',
@@ -477,7 +563,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            padding: const EdgeInsets.fromLTRB(14, 5, 14, 6),
             child: LayoutBuilder(
               builder: (context, bounds) => SingleChildScrollView(
                 child: SizedBox(
@@ -485,7 +571,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                   height: bounds.maxHeight.clamp(
                     widget.live &&
                             MediaQuery.textScalerOf(context).scale(14) <= 18
-                        ? 420.0
+                        ? 410.0
                         : 590.0,
                     double.infinity,
                   ),
@@ -511,39 +597,17 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                                   : clock.run.preset?.description ??
                                         'Sandbox · Core 1 runs your sequence.',
                               style: const TextStyle(
-                                fontFamily: 'Roboto',
+                                fontFamily: mono,
                                 fontSize: 14,
-                                color: _muted,
+                                color: ink,
                               ),
                             ),
                           ),
-                          Expanded(
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                viewport!,
-                                if (widget.openSite != null &&
-                                    game.selected?.core != null)
-                                  Align(
-                                    alignment: Alignment.topRight,
-                                    child: FilledButton.icon(
-                                      onPressed: () => _inspect(game.selected!),
-                                      icon: const Icon(
-                                        Icons.open_in_new,
-                                        size: 16,
-                                      ),
-                                      label: Text(
-                                        'Inspect #${game.selected!.core! + 1}',
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
+                          Expanded(child: viewport!),
                           const FittedBox(
                             child: Text(
                               'Model only · simplified schematic, not to scale',
-                              style: TextStyle(fontSize: 11, color: _muted),
+                              style: TextStyle(fontSize: 11, color: ink),
                             ),
                           ),
                           Padding(
@@ -557,18 +621,21 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                               child: Row(
                                 children: [
                                   TextButton.icon(
+                                    style: keyStyle(fill: sky),
                                     onPressed: _compare,
                                     icon: const Icon(Icons.compare_arrows),
                                     label: const Text('Compare'),
                                   ),
-                                  const SizedBox(width: 16),
+                                  const SizedBox(width: 5),
                                   TextButton.icon(
+                                    style: keyStyle(fill: lavender),
                                     onPressed: _sandbox,
                                     icon: const Icon(Icons.code),
                                     label: const Text('Sandbox'),
                                   ),
                                   if (widget.onProgram != null)
                                     TextButton(
+                                      style: keyStyle(fill: lavender),
                                       onPressed: _lab,
                                       child: const Text('Lab'),
                                     ),

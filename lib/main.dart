@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'explorer/frame_report.dart';
 import 'explorer/learning.dart';
+import 'overlays/cpu_theme.dart';
 import 'overlays/explorer_screen.dart';
 
 Future<void> main() => launchExplorer();
@@ -19,19 +20,24 @@ Future<void> launchExplorer({bool refined = true}) async {
   );
 }
 
-class MyApp extends StatelessWidget {
+class MyApp extends StatefulWidget {
   const MyApp({super.key, this.refined = true, this.learning});
   final Learning? learning;
   final bool refined;
 
   @override
+  State<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends State<MyApp> {
+  bool _reduceMotion = false;
+  void _setReducedMotion(bool value) => setState(() => _reduceMotion = value);
+
+  @override
   Widget build(BuildContext context) => MaterialApp(
     title: 'CPU Explorer',
     debugShowCheckedModeBanner: false,
-    theme: ThemeData(
-      fontFamily: 'JetBrains Mono',
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff1858de)),
-    ),
+    theme: cpuTheme,
     // During a resize the view can briefly be as small as 1 × 1. Give the
     // toolbar and playback rows room without unmounting the active route.
     builder: (context, navigator) => LayoutBuilder(
@@ -46,13 +52,20 @@ class MyApp extends StatelessWidget {
           child: SizedBox.fromSize(
             size: size,
             child: MediaQuery(
-              data: media.copyWith(size: size),
-              child: navigator!,
+              data: media.copyWith(
+                size: size,
+                disableAnimations: media.disableAnimations || _reduceMotion,
+              ),
+              child: ExplorerMotion(
+                systemReduced: media.disableAnimations,
+                onChanged: _setReducedMotion,
+                child: navigator!,
+              ),
             ),
           ),
         );
       },
     ),
-    home: ExplorerScreen(refined: refined, learning: learning),
+    home: ExplorerScreen(refined: widget.refined, learning: widget.learning),
   );
 }

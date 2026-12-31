@@ -3,19 +3,13 @@ import 'package:material_ui/material_ui.dart';
 import '../explorer/cache_experiment.dart';
 import '../explorer/predictor.dart';
 import '../explorer/simulation.dart';
+import 'cpu_theme.dart';
 
-const _ink = Color(0xff122442),
-    _blue = Color(0xff165be3),
-    _panel = Color(0xffeff5fe);
-const _title = TextStyle(
-  color: _ink,
-  fontWeight: FontWeight.bold,
-  fontSize: 17,
-);
+const _title = TextStyle(color: ink, fontWeight: FontWeight.bold, fontSize: 17);
 const _body = TextStyle(
-  fontFamily: 'Roboto',
+  fontFamily: mono,
   height: 1.4,
-  color: _ink,
+  color: ink,
   fontSize: 15,
 );
 
@@ -42,39 +36,12 @@ class _PolicyState extends State<PolicyLab> {
     children: [
       for (final (i, label) in labels.indexed)
         Expanded(
-          child: Semantics(
-            selected: i == cursor,
-            button: true,
+          child: StepCell(
+            label,
+            current: i == cursor,
             label: 'Step ${i + 1}',
-            child: InkWell(
-              onTap: () => tap(i),
-              child: Container(
-                margin: const EdgeInsets.symmetric(horizontal: 1, vertical: 3),
-                height: 38,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(6),
-                  color: hits == null
-                      ? _panel
-                      : hits[i]
-                      ? const Color(0xffc3f1de)
-                      : const Color(0xffffdfb0),
-                  border: Border.all(
-                    color: cursor == i ? _blue : Colors.transparent,
-                    width: 2,
-                  ),
-                ),
-                child: FittedBox(
-                  child: Text(
-                    label,
-                    style: const TextStyle(
-                      color: _ink,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            ),
+            onTap: () => tap(i),
+            hit: hits?[i],
           ),
         ),
     ],
@@ -97,6 +64,7 @@ class _PolicyState extends State<PolicyLab> {
           for (final preset in PatternRun.values)
             TextButton(
               onPressed: () => setState(() => inputs = [...preset.inputs]),
+              style: keyStyle(raised: false, inset: 7),
               child: Text(preset.label),
             ),
         ],
@@ -119,7 +87,8 @@ class _PolicyState extends State<PolicyLab> {
         Text(
           '${Predictor.values[i].label} · ${history.where((e) => !e.run.mispredicted).length}/8 correct',
           style: TextStyle(
-            color: policy.index == i ? _blue : _ink,
+            color: ink,
+            decoration: policy.index == i ? TextDecoration.underline : null,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -136,7 +105,7 @@ class _PolicyState extends State<PolicyLab> {
           hits: [for (final e in history) !e.run.mispredicted],
         ),
       ],
-      const SizedBox(height: 12),
+      const Divider(height: 22),
       Text('Run ${trial + 1} · ${policy.label}', style: _title),
       Text(switch (policy) {
         Predictor.counter =>
@@ -147,6 +116,7 @@ class _PolicyState extends State<PolicyLab> {
       }, style: _body),
       Text(run.cycles[run.resolution].caption, style: _body),
       FilledButton(
+        style: keyStyle(),
         onPressed: () => Navigator.pop(context, run),
         child: const Text('Inspect resolution'),
       ),
@@ -164,6 +134,7 @@ class _PolicyState extends State<PolicyLab> {
         for (final preset in Workload.values)
           TextButton(
             onPressed: () => setState(() => lines = [...preset.lines]),
+            style: keyStyle(raised: false, inset: 7),
             child: Text(preset.label),
           ),
       ],
@@ -189,7 +160,7 @@ class _PolicyState extends State<PolicyLab> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 14),
+        const Divider(height: 20),
         Text(
           '${rule.name.toUpperCase()} · ${trace.last.hits}/8 hits',
           style: _title,
@@ -235,12 +206,13 @@ class _PolicyState extends State<PolicyLab> {
   Widget build(BuildContext context) => DefaultTabController(
     length: 2,
     child: Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: panel,
       appBar: AppBar(
-        backgroundColor: Colors.white,
-        foregroundColor: _ink,
+        backgroundColor: panel,
+        foregroundColor: ink,
         title: const Text('Policy lab'),
         bottom: const TabBar(
+          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           tabs: [
             Tab(text: 'Branches'),
             Tab(text: 'Cache'),

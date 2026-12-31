@@ -5,17 +5,12 @@ import '../explorer/instruction_lab.dart';
 import '../explorer/workload.dart';
 import 'orbit_viewport.dart';
 import 'workload_sheets.dart';
+import 'cpu_theme.dart';
 
-const _ink = Color(0xff122442),
-    _blue = Color(0xff165be3),
-    _teal = Color(0xff00796d),
-    _panel = Color(0xffeff5fe),
-    _amber = Color(0xffffb44e),
-    _muted = Color(0xff536682);
 const _body = TextStyle(
-  fontFamily: 'Roboto',
+  fontFamily: mono,
   height: 1.35,
-  color: _ink,
+  color: ink,
   fontSize: 14,
 );
 
@@ -35,7 +30,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
     if (lab.playing) game.edit(lab.toggle);
     final result = await showModalBottomSheet<List<Instruction>>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: panel,
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
@@ -55,40 +50,26 @@ class _InstructionScreenState extends State<InstructionScreen> {
     return Expanded(
       child: Semantics(
         selected: active,
-        button: true,
-        child: InkWell(
-          onTap: () => game.edit(() => lab.select(plan.mode)),
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 3),
-            decoration: BoxDecoration(
-              color: active ? _ink : _panel,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-            child: Column(
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    plan.mode.label,
-                    style: TextStyle(
-                      color: active ? Colors.white : _ink,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
+        child: TextButton(
+          style: keyStyle(raised: false, selected: active, inset: 5),
+          onPressed: () => game.edit(() => lab.select(plan.mode)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              KeyLabel(
+                plan.mode.label,
+                icon: active
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_off,
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  '${plan.ticks} ticks · ${plan.utilization}% issued',
+                  style: const TextStyle(fontSize: 12),
                 ),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '${plan.ticks} ticks · ${plan.utilization}% issued',
-                    style: TextStyle(
-                      color: active ? Colors.white : _muted,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -112,6 +93,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
           icon: const Icon(Icons.skip_previous),
         ),
         FilledButton.icon(
+          style: keyStyle(fill: lab.playing ? mint : panel),
           onPressed: () => game.edit(lab.toggle),
           icon: Icon(
             lab.playing
@@ -152,10 +134,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
         : lab.plan.describe(row, lab.tick);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(12),
-      ),
+      decoration: surface(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -164,14 +143,11 @@ class _InstructionScreenState extends State<InstructionScreen> {
             children: [
               Text(
                 '#${row + 1}  ${op.op.label}',
-                style: const TextStyle(
-                  color: _blue,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
               ),
               Text(
                 'Tick ${lab.tick + 1}/${lab.plan.ticks}',
-                style: const TextStyle(color: _ink),
+                style: const TextStyle(color: ink),
               ),
             ],
           ),
@@ -184,13 +160,38 @@ class _InstructionScreenState extends State<InstructionScreen> {
     );
   }
 
-  Color _color(OpPhase stage) => switch (stage) {
-    OpPhase.outside || OpPhase.retired => _panel,
-    OpPhase.slot || OpPhase.order || OpPhase.input => _amber,
-    OpPhase.issue => _blue,
-    OpPhase.running => _teal,
-    OpPhase.ready => const Color(0xff9aaac2),
+  // Phase letters are legible on uncolored history and in grayscale.
+  String _mark(OpPhase phase) => switch (phase) {
+    OpPhase.outside || OpPhase.retired => '',
+    OpPhase.slot || OpPhase.order || OpPhase.input => 'W',
+    OpPhase.issue => 'I',
+    OpPhase.running => 'R',
+    OpPhase.ready => '=',
   };
+
+  Widget _tick(OpPhase phase, bool current) {
+    final mark = _mark(phase);
+    return Container(
+      height: current ? 30 : 22,
+      alignment: Alignment.center,
+      margin: const EdgeInsets.symmetric(horizontal: .5),
+      decoration: BoxDecoration(
+        color: current ? butter : panel,
+        border: current
+            ? Border.all(color: ink, width: 2)
+            : mark.isEmpty
+            ? const Border(bottom: rule)
+            : Border.all(color: ink),
+      ),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Text(
+          mark,
+          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+        ),
+      ),
+    );
+  }
 
   Widget _row(int row) {
     final plan = lab.plan;
@@ -211,7 +212,11 @@ class _InstructionScreenState extends State<InstructionScreen> {
                   child: Text(
                     '#${row + 1} ${op.op.label}',
                     style: TextStyle(
-                      color: lab.row == row ? _blue : _ink,
+                      color: ink,
+                      backgroundColor: lab.row == row ? butter : null,
+                      decoration: lab.row == row
+                          ? TextDecoration.underline
+                          : null,
                       fontWeight: lab.row == row
                           ? FontWeight.bold
                           : FontWeight.normal,
@@ -244,17 +249,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
                     children: [
                       for (int t = 0; t < plan.ticks; t++)
                         Expanded(
-                          child: Container(
-                            height: t == lab.tick ? 32 : 20,
-                            margin: const EdgeInsets.symmetric(horizontal: .45),
-                            decoration: BoxDecoration(
-                              color: _color(plan.phase(row, t)),
-                              borderRadius: BorderRadius.circular(2),
-                              border: t == lab.tick
-                                  ? Border.all(color: _ink, width: 1.5)
-                                  : null,
-                            ),
-                          ),
+                          child: _tick(plan.phase(row, t), t == lab.tick),
                         ),
                     ],
                   ),
@@ -269,10 +264,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
               alignment: Alignment.centerRight,
               child: Text(
                 '${op.result}',
-                style: const TextStyle(
-                  color: _ink,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
               ),
             ),
           ),
@@ -281,20 +273,12 @@ class _InstructionScreenState extends State<InstructionScreen> {
     );
   }
 
-  Widget _key(Color color, String label) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      Icon(Icons.square_rounded, size: 12, color: color),
-      Text(' $label', style: const TextStyle(fontSize: 12, color: _muted)),
-    ],
-  );
-
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
+    backgroundColor: panel,
     appBar: AppBar(
-      backgroundColor: Colors.white,
-      foregroundColor: _ink,
+      backgroundColor: panel,
+      foregroundColor: ink,
       titleSpacing: 0,
       title: const FittedBox(
         fit: BoxFit.scaleDown,
@@ -339,13 +323,14 @@ class _InstructionScreenState extends State<InstructionScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    const SizedBox(height: 8),
                     Row(children: [for (final plan in lab.plans) _mode(plan)]),
                     viewport!,
                     const FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(
                         'Illustrative ticks · simplified schematic, not to scale',
-                        style: TextStyle(color: _muted, fontSize: 11),
+                        style: TextStyle(color: ink, fontSize: 11),
                       ),
                     ),
                     Center(child: _controls()),
@@ -370,15 +355,9 @@ class _InstructionScreenState extends State<InstructionScreen> {
                         ),
                       ],
                     ),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 5,
-                      children: [
-                        _key(_amber, 'Wait'),
-                        _key(_blue, 'Issue'),
-                        _key(_teal, 'Run'),
-                        _key(const Color(0xff9aaac2), 'Ready'),
-                      ],
+                    const Text(
+                      'W wait   I issue   R run   = ready',
+                      style: TextStyle(color: ink, fontSize: 12),
                     ),
                     const SizedBox(height: 8),
                     const Row(
@@ -420,27 +399,38 @@ class _InstructionScreenState extends State<InstructionScreen> {
 class _Comparison extends StatelessWidget {
   const _Comparison(this.lab);
   final InstructionLab lab;
-  Widget _line(String label, String a, String b, {bool selected = false}) =>
-      Container(
-        padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
-        color: selected ? _panel : null,
-        child: Row(
-          children: [
-            for (final text in [label, a, b])
-              Expanded(
-                child: Text(
-                  text,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: selected ? _blue : _ink,
-                    fontWeight: selected ? FontWeight.bold : FontWeight.normal,
-                    fontSize: 13,
-                  ),
-                ),
+  Widget _line(
+    String label,
+    String a,
+    String b, {
+    bool selected = false,
+    bool heading = false,
+  }) => Container(
+    padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 4),
+    decoration: BoxDecoration(
+      color: selected ? butter : null,
+      border: const Border(bottom: rule),
+    ),
+    child: Row(
+      children: [
+        for (final text in [label, a, b])
+          Expanded(
+            child: Text(
+              text,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: ink,
+                fontWeight: selected || heading
+                    ? FontWeight.bold
+                    : FontWeight.normal,
+                decoration: selected ? TextDecoration.underline : null,
+                fontSize: 13,
               ),
-          ],
-        ),
-      );
+            ),
+          ),
+      ],
+    ),
+  );
   String _issued(IssuePlan plan, int tick) {
     if (tick >= plan.ticks) return 'Done';
     final row = plan.issued[tick];
@@ -456,20 +446,18 @@ class _Comparison extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            const Text(
+            const SheetHeading(
               'Issue comparison',
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-                color: _ink,
-              ),
+              Icons.compare_arrows,
+              fill: panel,
+              close: 'Close issue comparison',
             ),
             const SizedBox(height: 6),
             const Text(
               'Both plans admit up to four operations and start one per tick. In order waits for earlier operations to start. Windowed allows ready work to pass a blocked operation. Both retire results in order.',
               style: _body,
             ),
-            _line('Strategy', a.mode.label, b.mode.label, selected: true),
+            _line('Strategy', a.mode.label, b.mode.label, heading: true),
             _line('Ticks', '${a.ticks}', '${b.ticks}'),
             _line('Slots used', '${a.utilization}%', '${b.utilization}%'),
             _line('Unused', '${a.unused}', '${b.unused}'),
@@ -478,7 +466,7 @@ class _Comparison extends StatelessWidget {
               'The model offers one issue slot per tick. The percentage counts ticks when an operation starts. An unused slot can coincide with work already in progress. Timing rules are illustrative.',
               style: _body,
             ),
-            _line('Tick', a.mode.label, b.mode.label, selected: true),
+            _line('Tick', a.mode.label, b.mode.label, heading: true),
             for (int i = 0; i < a.ticks || i < b.ticks; i++)
               _line(
                 '${i + 1}',

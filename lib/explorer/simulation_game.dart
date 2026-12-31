@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import 'game_lifecycle.dart';
+import 'palette.dart';
 import 'simulation.dart';
 
 /// The network and issue chart share one clock. Seeking reuses the same
@@ -47,14 +48,7 @@ class SimulationGame extends Game with GameLifecycle {
   }
 
   static const width = 360.0, height = 404.0;
-  static const _navy = Color(0xff102745),
-      _fog = Color(0xffabc1e4),
-      _white = Color(0xffffffff),
-      _green = Color(0xff64edce),
-      _blue = Color(0xff78baff),
-      _gold = Color(0xffffc65a),
-      _red = Color(0xffff8182);
-  static const _messageColors = [_blue, _gold, _red, _green];
+  static const _messageColors = [sky, butter, pink, mint];
   static const _messageLabels = ['Read', 'Data', 'Invalidate', 'Ack'];
   static const _states = [
     '—',
@@ -66,17 +60,6 @@ class SimulationGame extends Game with GameLifecycle {
     'Ready',
     'Flushed',
     'Retired',
-  ];
-  static const _statusColors = [
-    0xff95a4b9,
-    0xff5371b1,
-    0xff7854c5,
-    0xff135f86,
-    0xffa05c04,
-    0xff125bdd,
-    0xff007a72,
-    0xffc33d54,
-    0xff2a655e,
   ];
   static const _coords = [
     Offset(45, 52),
@@ -111,22 +94,22 @@ class SimulationGame extends Game with GameLifecycle {
   late List<List<String>> _copies;
   final _node = RRect.fromRectAndRadius(
     const Rect.fromLTRB(-17, -14, 17, 14),
-    const Radius.circular(5),
+    const Radius.circular(6),
   );
   final _core = RRect.fromRectAndRadius(
     const Rect.fromLTRB(-27, -14, 27, 14),
-    const Radius.circular(5),
+    const Radius.circular(6),
   );
 
   void _prepareLabels() {
-    void add(String text, Color color, [double font = 11]) {
+    void add(String text, [double font = 11]) {
       if (_labels.containsKey(text)) return;
       _labels[text] = TextPainter(
         text: TextSpan(
           text: text,
           style: TextStyle(
-            fontFamily: 'JetBrains Mono',
-            color: color,
+            fontFamily: mono,
+            color: ink,
             fontWeight: FontWeight.w600,
             fontSize: font,
             height: 1,
@@ -137,23 +120,24 @@ class SimulationGame extends Game with GameLifecycle {
     }
 
     for (final word in _names) {
-      add(word, _white);
+      add(word);
     }
     for (final word in ['CCD 1', 'CCD 2', ..._messageLabels]) {
-      add(word, _fog, 10);
+      add(word, 10);
     }
     for (final word in _coherence) {
-      add(word, _white, 10);
+      add(word, 10);
     }
     for (final op in Op.values) {
-      add(op.code, _navy, 12);
+      add(op.code, 12);
     }
     for (int i = 0; i < _states.length; i++) {
-      add(_states[i], Color(_statusColors[i]));
+      add(_states[i]);
     }
-    add('Spec.', const Color(0xff8a5609));
+    add('Spec.');
+    add('?');
     for (final word in ['CORE A', 'STATE', 'VALUE', 'CYCLES']) {
-      add(word, const Color(0xff576984), 10);
+      add(word, 10);
     }
     _outputs = [];
     _copies = [];
@@ -168,25 +152,25 @@ class SimulationGame extends Game with GameLifecycle {
             ? (value == 1 ? 'Yes' : 'No')
             : '$value';
         values.add(output);
-        add(output, _navy, 12);
+        add(output, 12);
       }
       _outputs.add(values);
       final memory = 'X=${cycle.memory}';
       _ram.add(memory);
-      add(memory, _gold, 11);
+      add(memory, 11);
       final copies = [
         'A  ${cycle.firstValue ?? "–"}',
         'B  ${cycle.secondValue ?? "–"}',
       ];
       _copies.add(copies);
       for (final word in copies) {
-        add(word, _white, 12);
+        add(word, 12);
       }
     }
   }
 
   @override
-  Color backgroundColor() => _white;
+  Color backgroundColor() => panel;
 
   void _word(Canvas c, String s, double x, double y, {bool left = false}) {
     final label = _labels[s]!;
@@ -231,9 +215,53 @@ class SimulationGame extends Game with GameLifecycle {
     c.restore();
   }
 
+  // The same shape travels on the bus and appears beside its legend entry.
+  void _symbol(
+    Canvas c,
+    Packet type,
+    double x,
+    double y, {
+    bool active = true,
+  }) {
+    final color = active ? _messageColors[type.index] : panel;
+    if (type == Packet.request) {
+      _dot(c, x, y, 5, ink);
+      _dot(c, x, y, 3.5, color);
+      return;
+    }
+    if (type == Packet.data) {
+      c.save();
+      c.translate(x, y);
+      const square = Rect.fromLTRB(-4.5, -4.5, 4.5, 4.5);
+      c.drawRect(
+        square,
+        _paint
+          ..style = PaintingStyle.fill
+          ..color = color,
+      );
+      c.drawRect(
+        square,
+        _paint
+          ..style = PaintingStyle.stroke
+          ..color = ink
+          ..strokeWidth = 1.5,
+      );
+      c.restore();
+      return;
+    }
+    _dot(c, x, y, 6, color);
+    if (type == Packet.invalidate) {
+      _line(c, x - 3.5, y - 3.5, x + 3.5, y + 3.5, ink, 2);
+      _line(c, x - 3.5, y + 3.5, x + 3.5, y - 3.5, ink, 2);
+    } else {
+      _line(c, x - 4, y, x - 1, y + 3, ink, 2);
+      _line(c, x - 1, y + 3, x + 4, y - 3, ink, 2);
+    }
+  }
+
   void _packet(Canvas c, Transfer msg) {
     final start = _coords[msg.from.index], end = _coords[msg.to.index];
-    final color = _messageColors[msg.kind.index];
+
     final corner =
         (msg.from == Unit.coreA || msg.from == Unit.coreB) &&
         msg.to == Unit.fabric;
@@ -255,8 +283,11 @@ class SimulationGame extends Game with GameLifecycle {
       }
       // A port below each label keeps values visible at exact cycle boundaries.
       y += 10;
-      if (k == 0) _dot(c, x, y, 4.2, _navy);
-      _dot(c, x, y, k == 0 ? 3.4 : 2.7 - k * .48, color);
+      if (k == 0) {
+        _symbol(c, msg.kind, x, y);
+      } else {
+        _dot(c, x, y, 2.7 - k * .48, ink);
+      }
     }
   }
 
@@ -264,10 +295,12 @@ class SimulationGame extends Game with GameLifecycle {
     c.drawRRect(
       _board,
       _paint
-        ..color = _navy
-        ..style = PaintingStyle.fill,
+        ..color = ink
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
     );
-    const track = Color(0xff557399);
+    const track = ink;
+    var packets = 0;
     for (int row = 0; row < 2; row++) {
       final y = row == 0 ? 52.0 : 130.0;
       c.save();
@@ -275,8 +308,9 @@ class SimulationGame extends Game with GameLifecycle {
       c.drawRRect(
         _island,
         _paint
-          ..style = PaintingStyle.fill
-          ..color = const Color(0xff1b385e),
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = ink,
       );
       c.restore();
       _line(c, 45, y + 10, 202, y + 10, track, 2);
@@ -285,17 +319,9 @@ class SimulationGame extends Game with GameLifecycle {
       _word(c, row == 0 ? 'CCD 1' : 'CCD 2', 36, titleY);
       final state = row == 0 ? cycle.first : cycle.second;
       _word(c, _coherence[state.index], 182, titleY);
-      _dot(
-        c,
-        146,
-        titleY,
-        3,
-        state == LineState.invalid
-            ? _fog
-            : state == LineState.shared
-            ? _green
-            : _gold,
-      );
+      if (state != LineState.invalid) {
+        _line(c, 154, titleY + 7, 210, titleY + 7, ink, 1);
+      }
     }
     _line(c, 45, 62, 45, 140, track, 2);
     _line(c, 45, 101, 327, 101, track, 2);
@@ -308,30 +334,36 @@ class SimulationGame extends Game with GameLifecycle {
           (cacheB && cycle.bCache[8 - i] != null);
       c.save();
       c.translate(p.dx, p.dy);
+      final shape = core || i == 4 || i == 5 ? _core : _node;
+      double stroke = 1.35;
+      for (int j = 0; j < cycle.transfers.length; j++) {
+        final packet = cycle.transfers[j];
+        if (packet.to.index != i && packet.from.index != i) continue;
+        packets |= 1 << packet.kind.index;
+        final incoming = packet.to.index == i;
+        stroke = max(
+          stroke,
+          2.4 + (incoming ? run.fraction : 1 - run.fraction),
+        );
+      }
       c.drawRRect(
-        core || i == 4 || i == 5 ? _core : _node,
+        shape,
         _paint
           ..style = PaintingStyle.fill
           ..color = valid
-              ? const Color(0xff07776f)
-              : core
-              ? const Color(0xff1959bc)
-              : const Color(0xff34547d),
+              ? mint
+              : stroke > 2
+              ? butter
+              : panel,
       );
-      // Show both endpoints even when paused at the start of a packet.
-      for (int j = 0; j < cycle.transfers.length; j++) {
-        final packet = cycle.transfers[j];
-        final incoming = packet.to.index == i;
-        if (!incoming && packet.from.index != i) continue;
-        c.drawRRect(
-          core || i == 4 || i == 5 ? _core : _node,
-          _paint
-            ..style = PaintingStyle.stroke
-            ..strokeWidth =
-                1 + 1.6 * (incoming ? run.fraction : 1 - run.fraction)
-            ..color = _messageColors[packet.kind.index],
-        );
-      }
+      c.drawRRect(
+        shape,
+        _paint
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = ink,
+      );
+      if (valid) _line(c, -9, 7, 9, 7, ink, 2);
       c.restore();
       _word(
         c,
@@ -347,31 +379,33 @@ class SimulationGame extends Game with GameLifecycle {
     }
     for (int i = 0; i < 4; i++) {
       final x = const [16.0, 99.0, 179.0, 293.0][i];
-      _dot(c, x, 197, 3.5, _messageColors[i]);
+      final active = packets & (1 << i) != 0;
+      _symbol(c, Packet.values[i], x, 197, active: active);
+      if (active) {
+        _line(
+          c,
+          x + 9,
+          205,
+          x + 9 + _labels[_messageLabels[i]]!.width,
+          205,
+          ink,
+          1.6,
+        );
+      }
       _word(c, _messageLabels[i], x + 9, 197, left: true);
     }
   }
 
   static final _board = RRect.fromRectAndRadius(
-    const Rect.fromLTWH(0, 0, 360, 212),
-    const Radius.circular(16),
+    const Rect.fromLTWH(1, 1, 358, 210),
+    const Radius.circular(6),
   );
   static final _island = RRect.fromRectAndRadius(
     const Rect.fromLTWH(0, 0, 220, 42),
-    const Radius.circular(8),
+    const Radius.circular(6),
   );
-  static final _barColors = _bars.map<Color>(Color.new).toList();
-  static const _bars = [
-    0xffe2e9f3,
-    0xff94abe4,
-    0xff9674dd,
-    0xff52b1cb,
-    0xffdfa039,
-    0xff2669ee,
-    0xff26b7a6,
-    0xffea6376,
-    0xff85c4b4,
-  ];
+  // Stage silhouettes remain distinct without tinting the entire history.
+  static const _extent = [0.0, 2.0, 3.0, 4.0, 1.0, 6.5, 5.0, 6.5, 3.0];
 
   void _timeline(Canvas c, Cycle cycle) {
     _word(c, 'CORE A', 6, 228, left: true);
@@ -381,7 +415,7 @@ class SimulationGame extends Game with GameLifecycle {
     final pitch = 119 / run.cycles.length;
     for (int i = 0; i < Op.values.length; i++) {
       final y = 249 + i * 23.0;
-      _line(c, 6, y - 11, 354, y - 11, const Color(0xffe4ebf4), 1);
+      _line(c, 6, y - 11, 354, y - 11, ink, .65);
       final op = Op.values[i];
       final stateNow = cycle.states[i];
       final speculative =
@@ -400,13 +434,14 @@ class SimulationGame extends Game with GameLifecycle {
           214,
           y,
           flushing
-              ? const Color(0xffffe0e2)
+              ? pink
               : speculative
-              ? const Color(0xfffff0ce)
-              : const Color(0xffe6f1ff),
+              ? butter
+              : mint,
           19,
         );
       }
+      if (speculative) _word(c, '?', 118, y);
       _word(c, op.code, 6, y, left: true);
       if (stateNow == StateAtCycle.flushed) {
         _line(
@@ -415,7 +450,7 @@ class SimulationGame extends Game with GameLifecycle {
           y,
           6 + 98 * (flushing && run.playing ? .2 + .8 * run.fraction : 1),
           y,
-          const Color(0xffc33d54),
+          ink,
           1.6,
         );
       }
@@ -433,17 +468,9 @@ class SimulationGame extends Game with GameLifecycle {
           stateNow != StateAtCycle.flushed &&
           stateNow != StateAtCycle.retired &&
           stateNow != StateAtCycle.ready) {
-        _line(
-          c,
-          7,
-          y + 8,
-          7 + 107 * run.fraction,
-          y + 8,
-          _barColors[stateNow.index],
-          1.8,
-        );
+        _line(c, 7, y + 8, 7 + 107 * run.fraction, y + 8, ink, 1.8);
       }
-      _line(c, 236, y, 354, y, const Color(0xffeef2f8), 6);
+      _line(c, 236, y, 354, y, ink, .5);
       for (int j = 0; j <= run.index; j++) {
         final state = run.cycles[j].states[i];
         if (state == StateAtCycle.idle) continue;
@@ -453,11 +480,18 @@ class SimulationGame extends Game with GameLifecycle {
           continue;
         }
         final x = 236 + pitch * j;
-        _line(c, x, y - 4, x, y + 4, _barColors[state.index], pitch * .82);
+        final h = _extent[state.index];
+        if (state == StateAtCycle.flushed) {
+          _line(c, x - 2, y - h, x + 2, y + h, ink, 1.2);
+          _line(c, x - 2, y + h, x + 2, y - h, ink, 1.2);
+        } else {
+          _line(c, x, y - h, x, y + h, ink, min(3.0, pitch * .65));
+        }
       }
     }
     final cursor = 236 + run.position * pitch;
-    _line(c, cursor, 237, cursor, 399, const Color(0xff173c7a), 1.25);
+    _dot(c, cursor, 237, 3.5, ink);
+    _line(c, cursor, 237, cursor, 399, ink, 1.25);
   }
 
   @override

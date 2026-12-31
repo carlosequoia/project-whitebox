@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter/semantics.dart' show CustomSemanticsAction;
 import 'package:flutter/widgets.dart';
 
+import '../explorer/palette.dart';
+
 class OrbitViewport<T extends Game> extends StatefulWidget {
   const OrbitViewport({
     super.key,
@@ -86,9 +88,7 @@ class _OrbitViewportState<T extends Game> extends State<OrbitViewport<T>> {
         child: DecoratedBox(
           position: DecorationPosition.foreground,
           decoration: BoxDecoration(
-            border: highlight
-                ? Border.all(color: const Color(0xff165be3), width: 2)
-                : null,
+            border: highlight ? Border.all(color: ink, width: 2) : null,
           ),
           child: Listener(
             onPointerDown: (_) {

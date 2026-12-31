@@ -10,23 +10,15 @@ import 'challenge_screen.dart';
 import '../explorer/lessons.dart';
 import 'simulation_screen.dart';
 import 'pause_on_leave.dart';
+import 'cpu_theme.dart';
 
-const _ink = Color(0xff122442),
-    _blue = Color(0xff165be3),
-    _muted = Color(0xff536682),
-    _mint = Color(0xff007566),
-    _panel = Color(0xfff1f6fd);
 const _body = TextStyle(
-  fontFamily: 'Roboto',
+  fontFamily: mono,
   fontSize: 16,
   height: 1.4,
-  color: _ink,
+  color: ink,
 );
-const _title = TextStyle(
-  fontWeight: FontWeight.bold,
-  fontSize: 22,
-  color: _ink,
-);
+const _title = TextStyle(fontWeight: FontWeight.bold, fontSize: 22, color: ink);
 
 class LessonScreen extends StatefulWidget {
   const LessonScreen({
@@ -111,71 +103,63 @@ class _LessonScreenState extends State<LessonScreen>
     widget.learning?.save();
   });
 
-  Widget _progress() => Row(
-    children: [
-      for (final (i, item) in session.lessons.indexed)
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3),
+  Widget _progress() => Padding(
+    padding: const EdgeInsets.only(top: 10),
+    child: Row(
+      children: [
+        for (final (i, item) in session.lessons.indexed)
+          Expanded(
             child: Tooltip(
               message: item.title,
-              child: TextButton(
-                onPressed: () => _select(i),
-                style: TextButton.styleFrom(
-                  backgroundColor: i == session.index ? _blue : _panel,
-                  foregroundColor: i == session.index ? Colors.white : _ink,
-                  padding: EdgeInsets.zero,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
+              child: Semantics(
+                selected: i == session.index,
+                child: TextButton(
+                  style: keyStyle(
+                    inset: 5,
+                    selected: i == session.index,
+                    fontSize: 16,
+                    fill: !session.answers.containsKey(i)
+                        ? panel
+                        : session.answers[i] == item.answer
+                        ? mint
+                        : pink,
                   ),
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('0${i + 1}'),
-                      if (session.answers.containsKey(i)) ...[
-                        const SizedBox(width: 5),
-                        Icon(
-                          session.answers[i] == item.answer
-                              ? Icons.check
-                              : Icons.refresh,
-                          size: 17,
-                        ),
-                      ],
-                    ],
+                  onPressed: () => _select(i),
+                  child: KeyLabel(
+                    '0${i + 1}',
+                    icon: !session.answers.containsKey(i)
+                        ? null
+                        : session.answers[i] == item.answer
+                        ? Icons.check
+                        : Icons.refresh,
                   ),
                 ),
               ),
             ),
           ),
-        ),
-    ],
+      ],
+    ),
   );
 
   Widget _trace(bool revealed) {
     final frame = lesson.frames[step];
     final cycle = frame.cycle;
-    const light = Color(0xff92caff);
     return Container(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      decoration: BoxDecoration(
-        color: _ink,
-        borderRadius: BorderRadius.circular(18),
-      ),
+      margin: const EdgeInsets.only(right: 4, bottom: 3),
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      decoration: surface(sky, true),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
             children: [
-              const Icon(Icons.memory_rounded, color: light, size: 19),
+              const Icon(Icons.memory_rounded, color: ink, size: 19),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
                   frame.heading,
                   style: const TextStyle(
-                    color: light,
+                    color: ink,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
@@ -183,11 +167,11 @@ class _LessonScreenState extends State<LessonScreen>
               if (revealed)
                 Text(
                   '${step + 1}/${lesson.frames.length}',
-                  style: const TextStyle(color: light),
+                  style: const TextStyle(color: ink),
                 ),
             ],
           ),
-          const Divider(height: 22, color: Color(0xff375070)),
+          const Divider(height: 22, color: ink),
           for (final (label, value) in frame.rows)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -195,10 +179,7 @@ class _LessonScreenState extends State<LessonScreen>
                 children: [
                   Expanded(
                     flex: 3,
-                    child: Text(
-                      label,
-                      style: const TextStyle(color: Colors.white),
-                    ),
+                    child: Text(label, style: const TextStyle(color: ink)),
                   ),
                   Expanded(
                     flex: 2,
@@ -206,7 +187,7 @@ class _LessonScreenState extends State<LessonScreen>
                       value,
                       textAlign: TextAlign.end,
                       style: const TextStyle(
-                        color: Color(0xff76edcf),
+                        color: ink,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -215,21 +196,24 @@ class _LessonScreenState extends State<LessonScreen>
               ),
             ),
           if (revealed) ...[
-            const Divider(height: 14, color: Color(0xff375070)),
+            const Divider(height: 14, color: ink),
             const SizedBox(height: 6),
             FittedBox(
               fit: BoxFit.scaleDown,
               child: Row(
                 children: [
                   IconButton(
-                    color: Colors.white,
-                    disabledColor: _muted,
+                    color: ink,
+                    disabledColor: ink,
                     tooltip: 'Previous snapshot',
                     onPressed: step > 0 ? () => _seek(step - 1) : null,
                     icon: const Icon(Icons.skip_previous),
                   ),
                   TextButton.icon(
-                    style: TextButton.styleFrom(foregroundColor: light),
+                    style: keyStyle(
+                      fill: replay != null ? mint : panel,
+                      inset: 7,
+                    ),
                     onPressed: _toggleReplay,
                     icon: Icon(
                       replay != null
@@ -247,8 +231,8 @@ class _LessonScreenState extends State<LessonScreen>
                     ),
                   ),
                   IconButton(
-                    color: Colors.white,
-                    disabledColor: _muted,
+                    color: ink,
+                    disabledColor: ink,
                     tooltip: 'Next snapshot',
                     onPressed: step + 1 < lesson.frames.length
                         ? () => _seek(step + 1)
@@ -257,7 +241,7 @@ class _LessonScreenState extends State<LessonScreen>
                   ),
                   if (cycle != null)
                     TextButton.icon(
-                      style: TextButton.styleFrom(foregroundColor: light),
+                      style: keyStyle(fill: lavender, inset: 7),
                       onPressed: () =>
                           _open(SimulationScreen(initialCycle: cycle)),
                       label: const Text('Simulate'),
@@ -267,10 +251,7 @@ class _LessonScreenState extends State<LessonScreen>
               ),
             ),
             const SizedBox(height: 6),
-            Text(
-              frame.note,
-              style: _body.copyWith(color: Colors.white, fontSize: 14),
-            ),
+            Text(frame.note, style: _body.copyWith(color: ink, fontSize: 14)),
           ],
         ],
       ),
@@ -287,7 +268,7 @@ class _LessonScreenState extends State<LessonScreen>
       const Text(
         'YOUR PREDICTION',
         style: TextStyle(
-          color: _blue,
+          color: ink,
           letterSpacing: 1.4,
           fontSize: 12,
           fontWeight: FontWeight.bold,
@@ -300,14 +281,11 @@ class _LessonScreenState extends State<LessonScreen>
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: OutlinedButton(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: _ink,
-              minimumSize: const Size(0, 48),
-              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
-              side: const BorderSide(color: Color(0xffccdcf4)),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
+            style: keyStyle(
+              fill: panel,
+              minimum: const Size(0, 56),
+              inset: 12,
+              fontSize: 15,
             ),
             onPressed: () => setState(() {
               session.answers[session.index] = choice;
@@ -316,13 +294,17 @@ class _LessonScreenState extends State<LessonScreen>
             }),
             child: Row(
               children: [
-                Text(
-                  String.fromCharCode(65 + i),
-                  style: const TextStyle(color: _blue),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  decoration: surface(lavender),
+                  child: Text(String.fromCharCode(65 + i)),
                 ),
-                const SizedBox(width: 18),
+                const SizedBox(width: 12),
                 Expanded(child: Text(choice)),
-                const Icon(Icons.chevron_right, color: _muted),
+                const Icon(Icons.chevron_right, color: ink),
               ],
             ),
           ),
@@ -332,7 +314,6 @@ class _LessonScreenState extends State<LessonScreen>
 
   Widget _feedback(String choice) {
     final correct = choice == lesson.answer;
-    final color = correct ? _mint : const Color(0xff994309);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -340,29 +321,33 @@ class _LessonScreenState extends State<LessonScreen>
         const SizedBox(height: 12),
         Semantics(
           liveRegion: true,
-          child: Row(
-            children: [
-              Icon(
-                correct ? Icons.check_circle_outline : Icons.info_outline,
-                color: color,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  correct
-                      ? 'Correct · $choice'
-                      : 'You chose $choice. The answer is ${lesson.answer}.',
-                  style: TextStyle(
-                    color: color,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
+          child: Container(
+            decoration: surface(correct ? mint : pink, true),
+            margin: const EdgeInsets.only(right: 4, bottom: 4),
+            padding: const EdgeInsets.all(13),
+            child: Row(
+              children: [
+                Icon(
+                  correct ? Icons.check_circle_outline : Icons.cancel_outlined,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    correct
+                        ? 'Correct · $choice'
+                        : 'You chose $choice. The answer is ${lesson.answer}.',
+                    style: const TextStyle(
+                      color: ink,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
                   ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 10),
         Wrap(
           spacing: 8,
           children: [
@@ -370,11 +355,6 @@ class _LessonScreenState extends State<LessonScreen>
               ChoiceChip(
                 label: Text(advanced ? 'Advanced' : 'Beginner'),
                 selected: session.advanced == advanced,
-                showCheckmark: false,
-                selectedColor: _blue,
-                labelStyle: TextStyle(
-                  color: session.advanced == advanced ? Colors.white : _ink,
-                ),
                 onSelected: (_) {
                   setState(() => session.advanced = advanced);
                   widget.learning?.save();
@@ -403,7 +383,6 @@ class _LessonScreenState extends State<LessonScreen>
               label: const Text('Retry'),
             ),
             FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: _blue),
               onPressed: () {
                 if (session.complete) {
                   setState(() {
@@ -437,15 +416,40 @@ class _LessonScreenState extends State<LessonScreen>
       ),
       const SizedBox(height: 18),
       for (final (i, item) in session.lessons.indexed)
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: session.answers[i] == item.answer
-              ? const Icon(Icons.check_circle_outline, color: _mint)
-              : const Icon(Icons.refresh, color: _blue),
-          title: Text(item.title),
-          subtitle: Text('Your answer · ${session.answers[i]}'),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () => _select(i),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: TextButton(
+            style: keyStyle(
+              fill: session.answers[i] == item.answer ? mint : pink,
+            ),
+            onPressed: () => _select(i),
+            child: Row(
+              children: [
+                Icon(
+                  session.answers[i] == item.answer
+                      ? Icons.check_circle_outline
+                      : Icons.refresh,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(item.title),
+                        Text(
+                          'Your answer · ${session.answers[i]}',
+                          style: copyStyle,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const Icon(Icons.chevron_right),
+              ],
+            ),
+          ),
         ),
       const SizedBox(height: 18),
       FilledButton(
@@ -460,10 +464,10 @@ class _LessonScreenState extends State<LessonScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
+    backgroundColor: panel,
     appBar: AppBar(
-      backgroundColor: Colors.white,
-      foregroundColor: _ink,
+      backgroundColor: panel,
+      foregroundColor: ink,
       titleSpacing: 0,
       title: FittedBox(
         fit: BoxFit.scaleDown,
@@ -496,12 +500,17 @@ class _LessonScreenState extends State<LessonScreen>
                 Expanded(
                   child: SingleChildScrollView(
                     key: ValueKey((session.index, session.choice, summary)),
-                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         if (widget.learning case final book?) ...[
                           FilledButton.icon(
+                            style: keyStyle(
+                              fill: lavender,
+                              minimum: const Size(0, 52),
+                              fontSize: 15,
+                            ),
                             onPressed: () => _open(TourScreen(book)),
                             icon: const Icon(Icons.route_outlined),
                             label: Text(
@@ -513,9 +522,13 @@ class _LessonScreenState extends State<LessonScreen>
                             ),
                           ),
                           if (book.badges.isNotEmpty)
-                            Text(
-                              'Badges · ${book.badges.join(" · ")}',
-                              style: const TextStyle(color: _mint),
+                            Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 6),
+                              child: StatusTag(
+                                'Badges · ${book.badges.join(" · ")}',
+                                icon: Icons.verified_outlined,
+                                fill: mint,
+                              ),
                             ),
                           ValueListenableBuilder<SaveState>(
                             valueListenable: book.storage,
@@ -527,8 +540,10 @@ class _LessonScreenState extends State<LessonScreen>
                                 child: Wrap(
                                   crossAxisAlignment: WrapCrossAlignment.center,
                                   children: [
-                                    const Text(
+                                    const StatusTag(
                                       'Changes are only in this session.',
+                                      icon: Icons.error_outline,
+                                      fill: pink,
                                     ),
                                     TextButton.icon(
                                       onPressed: book.save,
@@ -538,11 +553,15 @@ class _LessonScreenState extends State<LessonScreen>
                                   ],
                                 ),
                               ),
-                              SaveState.unavailable => const Text(
+                              SaveState.unavailable => const StatusTag(
                                 'Local storage is unavailable. Progress stays in this session. Reopen the app to try again.',
+                                icon: Icons.error_outline,
+                                fill: pink,
                               ),
-                              SaveState.unreadable => const Text(
+                              SaveState.unreadable => const StatusTag(
                                 'Saved progress could not be read. The original record is untouched. New changes stay in this session.',
+                                icon: Icons.error_outline,
+                                fill: pink,
                               ),
                             },
                           ),
@@ -551,6 +570,11 @@ class _LessonScreenState extends State<LessonScreen>
                           Padding(
                             padding: const EdgeInsets.only(bottom: 14),
                             child: OutlinedButton.icon(
+                              style: keyStyle(
+                                fill: sky,
+                                minimum: const Size(0, 52),
+                                fontSize: 15,
+                              ),
                               icon: const Icon(Icons.emoji_events_outlined),
                               label: const Text('Optimization challenges'),
                               onPressed: () => _open(
@@ -575,7 +599,7 @@ class _LessonScreenState extends State<LessonScreen>
                         const Text(
                           'Illustrative model · No hardware measurements',
                           textAlign: TextAlign.center,
-                          style: TextStyle(color: _muted, fontSize: 12),
+                          style: TextStyle(color: ink, fontSize: 12),
                         ),
                       ],
                     ),
@@ -610,9 +634,9 @@ class _GlossaryState extends State<_Glossary> {
   Widget build(BuildContext context) {
     final entries = searchGlossary(search.text).toList();
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: panel,
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: panel,
         title: const Text('Glossary', style: _title),
       ),
       body: SafeArea(
@@ -620,7 +644,7 @@ class _GlossaryState extends State<_Glossary> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 540),
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(18, 6, 18, 32),
+              padding: const EdgeInsets.fromLTRB(18, 16, 18, 32),
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               children: [
                 TextField(
@@ -629,12 +653,6 @@ class _GlossaryState extends State<_Glossary> {
                   decoration: InputDecoration(
                     hintText: 'Search CPU terms',
                     prefixIcon: const Icon(Icons.search),
-                    filled: true,
-                    fillColor: _panel,
-                    border: OutlineInputBorder(
-                      borderSide: BorderSide.none,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
                     suffixIcon: search.text.isEmpty
                         ? null
                         : IconButton(
@@ -658,12 +676,14 @@ class _GlossaryState extends State<_Glossary> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        const Divider(),
+                        const SizedBox(height: 12),
                         Text(
                           entry.key,
-                          style: _title.copyWith(fontSize: 16, color: _blue),
+                          style: _title.copyWith(fontSize: 16, color: ink),
                         ),
                         const SizedBox(height: 4),
-                        Text(entry.value, style: _body),
+                        Text(entry.value, style: copyStyle),
                       ],
                     ),
                   ),

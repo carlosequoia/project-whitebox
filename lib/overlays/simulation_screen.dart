@@ -5,10 +5,7 @@ import '../explorer/simulation.dart';
 import '../explorer/simulation_game.dart';
 import 'experiments_sheet.dart';
 import 'policy_lab.dart';
-
-const _ink = Color(0xff112b4b),
-    _blue = Color(0xff155ae2),
-    _panel = Color(0xffeef4fc);
+import 'cpu_theme.dart';
 
 class SimulationScreen extends StatefulWidget {
   const SimulationScreen({super.key, this.initialCycle = 0});
@@ -27,7 +24,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: panel,
       builder: (_) => ExperimentsSheet(game: game),
     );
   }
@@ -59,7 +56,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
       showDragHandle: true,
       isScrollControlled: true,
       useSafeArea: true,
-      backgroundColor: Colors.white,
+      backgroundColor: panel,
       builder: (_) => const _Guide(),
     );
   }
@@ -71,7 +68,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
       alignment: Alignment.centerLeft,
       child: Text(
         'Core A finds X in',
-        style: TextStyle(fontWeight: FontWeight.w600, color: _ink),
+        style: TextStyle(fontWeight: FontWeight.w600, color: ink),
       ),
     );
     return Column(
@@ -80,17 +77,17 @@ class _SimulationScreenState extends State<SimulationScreen> {
         if (separate) label,
         Row(
           children: [
-            if (!separate) const Expanded(flex: 2, child: label),
+            if (!separate) const Expanded(flex: 3, child: label),
             for (final s in Source.values)
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.only(left: 3),
+                child: Semantics(
+                  selected: s == run.source,
                   child: TextButton(
-                    style: TextButton.styleFrom(
-                      minimumSize: const Size(42, 34),
-                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                      foregroundColor: s == run.source ? Colors.white : _ink,
-                      backgroundColor: s == run.source ? _blue : _panel,
+                    style: keyStyle(
+                      raised: false,
+                      selected: s == run.source,
+                      inset: 4,
+                      minimum: const Size(35, 39),
                     ),
                     onPressed: () => game.configure(source: s),
                     child: FittedBox(
@@ -125,92 +122,102 @@ class _SimulationScreenState extends State<SimulationScreen> {
   }
 
   Widget _setting(String text, VoidCallback onPressed) => TextButton.icon(
-    style: TextButton.styleFrom(
-      backgroundColor: _panel,
-      foregroundColor: _ink,
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-    ),
+    style: keyStyle(inset: 5, raised: false),
     icon: const Icon(Icons.swap_horiz, size: 18),
     label: FittedBox(fit: BoxFit.scaleDown, child: Text(text)),
     onPressed: onPressed,
   );
 
-  Widget _transport(CpuSimulation run) {
+  Widget _transport(CpuSimulation run, bool compact) {
     final resolved = run.frame.branchTaken;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(18),
+    final correct = resolved == run.predictTaken;
+    final result = correct ? 'Correct' : 'Mispredicted';
+    final icon = correct ? Icons.check : Icons.close;
+    final fill = correct ? mint : pink;
+    final slider = SizedBox(
+      height: 32,
+      child: Slider(
+        label: 'Cycle ${run.index}',
+        semanticFormatterCallback: (n) => 'Cycle ${n.round()}',
+        value: run.index.toDouble(),
+        divisions: run.last,
+        max: run.last.toDouble(),
+        onChanged: game.seek,
+        activeColor: ink,
       ),
+    );
+    final cycle = FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Text(
+        'Cycle ${run.index} / ${run.last}',
+        style: TextStyle(
+          fontSize: compact ? 13 : 15,
+          fontWeight: FontWeight.bold,
+          color: ink,
+        ),
+      ),
+    );
+    return Container(
+      padding: compact
+          ? const EdgeInsets.symmetric(horizontal: 10, vertical: 2)
+          : const EdgeInsets.fromLTRB(12, 10, 12, 6),
+      decoration: surface(),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // Keep the slider stationary as the branch resolves. On short
+          // screens this row frees enough height to see both cache chains.
           Row(
             children: [
-              Expanded(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Cycle ${run.index} / ${run.last}',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.bold,
-                      color: _ink,
+              if (compact) ...[
+                SizedBox(width: 104, child: cycle),
+                Expanded(child: slider),
+                SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: resolved == null
+                      ? null
+                      : Tooltip(
+                          message: result,
+                          child: DecoratedBox(
+                            decoration: surface(fill),
+                            child: Icon(icon, size: 16),
+                          ),
+                        ),
+                ),
+              ] else ...[
+                Expanded(child: cycle),
+                if (resolved != null)
+                  Flexible(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: StatusTag(result, icon: icon, fill: fill),
                     ),
                   ),
-                ),
-              ),
-              if (resolved != null)
-                Flexible(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      resolved == run.predictTaken ? 'Correct' : 'Mispredicted',
-                      style: TextStyle(
-                        color: resolved == run.predictTaken
-                            ? const Color(0xff007567)
-                            : const Color(0xffb43748),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ),
-                ),
+              ],
             ],
           ),
-          const SizedBox(height: 5),
+          if (!compact) const SizedBox(height: 5),
           SizedBox(
-            height: 60,
+            height: compact ? 52 : 60,
             child: SingleChildScrollView(
               key: ValueKey(run.frame),
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
                   run.frame.caption,
-                  style: const TextStyle(
-                    fontFamily: 'Roboto',
-                    color: _ink,
+                  style: TextStyle(
+                    fontFamily: mono,
+                    color: ink,
                     height: 1.3,
-                    fontSize: 14,
+                    fontSize: compact ? 13 : 14,
                   ),
                 ),
               ),
             ),
           ),
-          SizedBox(
-            height: 32,
-            child: Slider(
-              label: 'Cycle ${run.index}',
-              semanticFormatterCallback: (n) => 'Cycle ${n.round()}',
-              value: run.index.toDouble(),
-              divisions: run.last,
-              max: run.last.toDouble(),
-              onChanged: game.seek,
-              activeColor: _blue,
-            ),
-          ),
+          if (!compact) slider,
           FittedBox(
             fit: BoxFit.scaleDown,
             child: Row(
@@ -228,9 +235,9 @@ class _SimulationScreenState extends State<SimulationScreen> {
                   icon: const Icon(Icons.skip_previous),
                 ),
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: _blue,
-                    minimumSize: const Size(105, 44),
+                  style: keyStyle(
+                    minimum: const Size(100, 44),
+                    fill: run.playing ? mint : panel,
                   ),
                   onPressed: game.toggle,
                   icon: Icon(run.playing ? Icons.pause : Icons.play_arrow),
@@ -264,96 +271,112 @@ class _SimulationScreenState extends State<SimulationScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
-    appBar: AppBar(
-      title: const FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Text(
-          'Cycle simulator',
-          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
+  Widget build(BuildContext context) {
+    final compact =
+        MediaQuery.sizeOf(context).height -
+            MediaQuery.paddingOf(context).vertical <
+        700;
+    return Scaffold(
+      backgroundColor: panel,
+      appBar: AppBar(
+        toolbarHeight: compact ? 48 : kToolbarHeight,
+        title: const FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(
+            'Cycle simulator',
+            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 19),
+          ),
         ),
+        backgroundColor: panel,
+        foregroundColor: ink,
+        actions: [
+          IconButton(
+            tooltip: 'Policy lab',
+            onPressed: _policies,
+            icon: const Icon(Icons.insights),
+          ),
+          IconButton(
+            tooltip: 'Compare workloads',
+            onPressed: _experiments,
+            icon: const Icon(Icons.science_outlined),
+          ),
+          IconButton(
+            tooltip: 'How to read the simulator',
+            onPressed: _guide,
+            icon: const Icon(Icons.help_outline),
+          ),
+        ],
       ),
-      backgroundColor: Colors.white,
-      foregroundColor: _ink,
-      actions: [
-        IconButton(
-          tooltip: 'Policy lab',
-          onPressed: _policies,
-          icon: const Icon(Icons.insights),
-        ),
-        IconButton(
-          tooltip: 'Compare workloads',
-          onPressed: _experiments,
-          icon: const Icon(Icons.science_outlined),
-        ),
-        IconButton(
-          tooltip: 'How to read the simulator',
-          onPressed: _guide,
-          icon: const Icon(Icons.help_outline),
-        ),
-      ],
-    ),
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 530),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-            child: ValueListenableBuilder<int>(
-              valueListenable: game.revision,
-              child: AspectRatio(
-                aspectRatio: SimulationGame.width / SimulationGame.height,
-                child: GameWidget(game: game),
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 530),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                12,
+                compact ? 0 : 4,
+                12,
+                compact ? 2 : 4,
               ),
-              builder: (_, _, diagram) => Column(
-                children: [
-                  Expanded(
-                    child: CustomScrollView(
-                      slivers: [
-                        SliverToBoxAdapter(child: _setup(game.run)),
-                        // Let settings scroll out of the way on short phones
-                        // while keeping cycle navigation within reach.
-                        SliverLayoutBuilder(
-                          builder: (_, constraints) {
-                            final width = constraints.crossAxisExtent;
-                            final minimum = width < 340 ? width * 1.10 : 360.0;
-                            final available =
-                                constraints.viewportMainAxisExtent -
-                                constraints.precedingScrollExtent -
-                                5;
-                            return SliverToBoxAdapter(
-                              child: Padding(
-                                padding: const EdgeInsets.only(top: 5),
-                                child: SizedBox(
-                                  height: available < minimum
-                                      ? minimum
-                                      : available,
-                                  child: Center(child: diagram),
+              child: ValueListenableBuilder<int>(
+                valueListenable: game.revision,
+                child: AspectRatio(
+                  aspectRatio: SimulationGame.width / SimulationGame.height,
+                  child: Semantics(
+                    label: 'Cache transfers and instruction states for Core A',
+                    image: true,
+                    child: GameWidget(game: game),
+                  ),
+                ),
+                builder: (_, _, diagram) => Column(
+                  children: [
+                    Expanded(
+                      child: CustomScrollView(
+                        slivers: [
+                          SliverToBoxAdapter(child: _setup(game.run)),
+                          // Let settings scroll out of the way on short phones
+                          // while keeping cycle navigation within reach.
+                          SliverLayoutBuilder(
+                            builder: (_, constraints) {
+                              final minimum = compact ? 308.0 : 360.0;
+                              final gap = compact ? 2.0 : 5.0;
+                              final available =
+                                  constraints.viewportMainAxisExtent -
+                                  constraints.precedingScrollExtent -
+                                  gap;
+                              return SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: EdgeInsets.only(top: gap),
+                                  child: SizedBox(
+                                    height: available < minimum
+                                        ? minimum
+                                        : available,
+                                    child: Center(child: diagram),
+                                  ),
                                 ),
-                              ),
-                            );
-                          },
-                        ),
-                      ],
+                              );
+                            },
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                  const FittedBox(
-                    child: Text(
-                      'Illustrative cycles • two cores • one cache line',
-                      style: TextStyle(fontSize: 11, color: Color(0xff556981)),
+                    const FittedBox(
+                      child: Text(
+                        'Illustrative cycles • two cores • one cache line',
+                        style: TextStyle(fontSize: 11, color: ink),
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 5),
-                  _transport(game.run),
-                ],
+                    SizedBox(height: compact ? 2 : 5),
+                    _transport(game.run, compact),
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _Guide extends StatelessWidget {
@@ -365,19 +388,21 @@ class _Guide extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
+          const SheetHeading(
             'Try a prediction',
-            style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+            Icons.help_outline,
+            fill: panel,
+            close: 'Close simulator guide',
           ),
           const SizedBox(height: 8),
           const Text(
             'The example uses pseudocode. LD means load, BGT means branch if greater than, and R1–R4 are example registers. Zen 5 runs x86-64 instructions.',
-            style: TextStyle(fontFamily: 'Roboto', height: 1.45, color: _ink),
+            style: TextStyle(fontFamily: mono, height: 1.45, color: ink),
           ),
           for (final entry in const [
             (
               '1  Change the load',
-              'Both cores read X. Choose the closest copy for Core A. Core B starts cold. A green cache holds the line. Try RAM and L1 and compare how long MUL waits.',
+              'Both cores read X. Choose the closest copy for Core A. Core B starts cold. An underline beneath a cache label means it holds the line. Try RAM and L1 and compare how long MUL waits.',
             ),
             (
               '2  Follow the instructions',
@@ -393,22 +418,22 @@ class _Guide extends StatelessWidget {
             ),
             (
               '5  Compare cycles',
-              'Drag the timeline or step backward. Amber rows are speculative. A crossed-out instruction was flushed. Colored bars show earlier stages. Use the flask to compare runs or explore cache replacement. Changing a setting restarts the run. A tick is one model step. Actual Zen 5 widths, protocols and latencies differ.',
+              'Drag the timeline or step backward. A ? marks speculative work. A crossed-out instruction was flushed. The marks in the Cycles column show earlier stages. The vertical line tracks the current cycle. Use the flask to compare runs or explore cache replacement. Changing a setting restarts the run. A tick is one model step. Actual Zen 5 widths, protocols and latencies differ.',
             ),
           ]) ...[
             const SizedBox(height: 14),
             Text(
               entry.$1,
-              style: const TextStyle(color: _blue, fontWeight: FontWeight.w700),
+              style: const TextStyle(color: ink, fontWeight: FontWeight.w700),
             ),
             const SizedBox(height: 4),
             Text(
               entry.$2,
               style: const TextStyle(
-                fontFamily: 'Roboto',
+                fontFamily: mono,
                 fontSize: 15,
                 height: 1.45,
-                color: _ink,
+                color: ink,
               ),
             ),
           ],

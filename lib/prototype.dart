@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'explorer/frame_report.dart';
 import 'overlays/comparison_screen.dart';
+import 'overlays/cpu_theme.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -13,10 +14,7 @@ Future<void> main() async {
     MaterialApp(
       title: 'CPU Explorer · Render lab',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        fontFamily: 'JetBrains Mono',
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff165be3)),
-      ),
+      theme: cpuTheme,
       home: const ComparisonScreen(),
     ),
   );

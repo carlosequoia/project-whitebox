@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/data.dart';
+import 'cpu_theme.dart';
 
 typedef PartChoice = ({Part part, int? unit});
 
@@ -26,40 +27,28 @@ class PartSheet extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title,
-                  style: const TextStyle(
-                    color: Color(0xff122442),
-                    fontSize: 20,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Close part list',
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.close),
-              ),
-            ],
+          SheetHeading(
+            title,
+            Icons.center_focus_strong_outlined,
+            close: 'Close part list',
           ),
-          const Text(
-            'Choose a part to focus the camera.',
-            style: TextStyle(fontFamily: 'Roboto', color: Color(0xff536682)),
-          ),
+          const SizedBox(height: 8),
+          const Text('Choose a part to focus the camera.', style: copyStyle),
           const SizedBox(height: 10),
           for (final part in parts) ...[
-            const Divider(height: 1, color: Color(0xffe4ebf5)),
+            const Divider(),
             ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 8),
               minLeadingWidth: 16,
               horizontalTitleGap: 10,
               leading: Icon(
-                Icons.square_rounded,
-                size: 16,
-                color: Color(0xff000000 | part.color),
+                part.color == gray
+                    ? Icons.block
+                    : part.inside != null
+                    ? Icons.layers_outlined
+                    : Icons.memory,
+                size: 19,
+                color: ink,
               ),
               title: Text(part.name),
               subtitle: part.inside == Level.core
@@ -84,11 +73,10 @@ class PartSheet extends StatelessWidget {
                       Semantics(
                         selected: selected == part && unit == i,
                         child: OutlinedButton(
-                          style: OutlinedButton.styleFrom(
-                            backgroundColor: selected == part && unit == i
-                                ? const Color(0xffdceaff)
-                                : Colors.white,
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                          style: keyStyle(
+                            selected: selected == part && unit == i,
+                            raised: false,
+                            inset: 14,
                           ),
                           onPressed: () => Navigator.pop<PartChoice>(context, (
                             part: part,

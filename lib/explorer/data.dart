@@ -345,7 +345,7 @@ const stages = <Stage>[
       ),
       (
         'Send a burst',
-        'Data travels over the memory bus in a burst. The gold groups together represent one 64-byte line.',
+        'Data travels over the memory bus in a burst. The moving groups together represent one 64-byte line.',
       ),
     ],
   ),
@@ -377,7 +377,7 @@ const stages = <Stage>[
       ),
       (
         'Cross the link',
-        'Watch the gold pieces move from the I/O die to the compute die. Their number and spacing do not represent bus width or timing.',
+        'Watch the packets move from the I/O die to the compute die. Their number and spacing do not represent bus width or timing.',
       ),
       (
         'Receive on the CCD',
@@ -395,11 +395,11 @@ const stages = <Stage>[
       ),
       (
         'Forward the response',
-        'Follow the gold line past the shared cache toward the requesting core. A memory return need not populate every cache.',
+        'Follow the moving line past the shared cache toward the requesting core. A memory return need not populate every cache.',
       ),
       (
         'Keep a displaced line',
-        'L3 can hold data displaced from a private L2. The teal path shows that separate possibility, which can help a later request.',
+        'L3 can hold data displaced from a private L2. The return arrow pointing left shows that separate possibility, which can help a later request.',
       ),
     ],
   ),
@@ -431,7 +431,7 @@ const stages = <Stage>[
       ),
       (
         'Use the offset',
-        'The fetch address identifies a starting byte within the line. The gold window marks the bytes needed next.',
+        'The fetch address identifies a starting byte within the line. The outlined window marks the bytes needed next.',
       ),
       (
         'Feed the decoders',
@@ -445,7 +445,7 @@ const stages = <Stage>[
     [
       (
         'Group the bytes',
-        'x86 instructions can have different lengths. The colored groups show three illustrative instructions in the fetched stream.',
+        'x86 instructions can have different lengths. Each group represents an illustrative instruction in the fetched stream.',
       ),
       (
         'Decode operations',
@@ -489,7 +489,7 @@ const stages = <Stage>[
       ),
       (
         'Retire in order',
-        'Follow the gold markers from oldest to youngest. Retirement commits the instructions’ effects in order and releases tracking entries.',
+        'Follow the moving markers from oldest to youngest. Retirement commits the instructions’ effects in order and releases tracking entries.',
       ),
     ],
   ),

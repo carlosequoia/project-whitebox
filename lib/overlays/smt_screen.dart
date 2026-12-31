@@ -2,13 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../explorer/smt.dart';
 import 'pause_on_leave.dart';
+import 'cpu_theme.dart';
 
-const _ink = Color(0xff122442),
-    _blue = Color(0xff165be3),
-    _teal = Color(0xff00786f),
-    _muted = Color(0xff536682),
-    _panel = Color(0xfff1f6fd);
-const _body = TextStyle(color: _muted, fontFamily: 'Roboto', height: 1.4);
+const _body = TextStyle(color: ink, fontFamily: mono, height: 1.4);
 
 class SmtScreen extends StatefulWidget {
   const SmtScreen({super.key});
@@ -63,32 +59,27 @@ class _SmtScreenState extends State<SmtScreen>
 
   Widget _lane(bool first) {
     final name = first ? 'A' : 'B';
-    final color = first ? _blue : _teal;
+
     return Row(
       children: [
         SizedBox(
           width: 20,
           child: Text(
             name,
-            style: TextStyle(color: color, fontWeight: FontWeight.bold),
+            style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
           ),
         ),
         for (int i = 0; i < ThreadRun.work + pairing.second.length; i++)
           Expanded(
             child: i >= run.steps.length
                 ? const SizedBox.shrink()
-                : _cell(
-                    i,
-                    first ? run.steps[i].a : run.steps[i].b,
-                    name,
-                    color,
-                  ),
+                : _cell(i, first ? run.steps[i].a : run.steps[i].b, name),
           ),
       ],
     );
   }
 
-  Widget _cell(int i, Issue issue, String name, Color color) => Semantics(
+  Widget _cell(int i, Issue issue, String name) => Semantics(
     label: 'Thread $name, step ${i + 1}, ${issue.label}',
     button: true,
     selected: step == i,
@@ -99,16 +90,8 @@ class _SmtScreenState extends State<SmtScreen>
         alignment: Alignment.center,
         margin: const EdgeInsets.all(1),
         decoration: BoxDecoration(
-          color: issue.waiting
-              ? const Color(0xffffdda1)
-              : issue.issued
-              ? color
-              : Colors.white,
-          borderRadius: BorderRadius.circular(4),
-          border: Border.all(
-            color: i == step ? _ink : Colors.transparent,
-            width: 2,
-          ),
+          color: i == step ? butter : panel,
+          border: Border.all(color: ink, width: i == step ? 2 : 1),
         ),
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -116,7 +99,8 @@ class _SmtScreenState extends State<SmtScreen>
             issue.waiting ? 'W' : issue.request?.code ?? '·',
             style: TextStyle(
               fontWeight: FontWeight.bold,
-              color: issue.issued ? Colors.white : _ink,
+              color: ink,
+              decoration: i == step ? TextDecoration.underline : null,
             ),
           ),
         ),
@@ -128,10 +112,7 @@ class _SmtScreenState extends State<SmtScreen>
     final row = run.steps[step];
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _panel,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: surface(),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -142,7 +123,7 @@ class _SmtScreenState extends State<SmtScreen>
           const SizedBox(height: 6),
           const Text(
             'I integer   M memory   V vector   W wait',
-            style: TextStyle(color: _muted, fontSize: 12),
+            style: TextStyle(color: ink, fontSize: 12),
           ),
           Row(
             children: [
@@ -154,7 +135,7 @@ class _SmtScreenState extends State<SmtScreen>
                     'Step ${step + 1}/${run.steps.length}',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
-                      color: _ink,
+                      color: ink,
                     ),
                   ),
                 ),
@@ -165,6 +146,10 @@ class _SmtScreenState extends State<SmtScreen>
                 icon: const Icon(Icons.skip_previous),
               ),
               IconButton.filled(
+                style: keyStyle(
+                  fill: clock.isAnimating ? mint : panel,
+                  inset: 5,
+                ),
                 tooltip: clock.isAnimating ? 'Pause schedule' : 'Play schedule',
                 onPressed: _toggle,
                 icon: Icon(
@@ -186,11 +171,11 @@ class _SmtScreenState extends State<SmtScreen>
           ),
           Text(
             'A  ${row.a.label}',
-            style: const TextStyle(color: _blue, fontWeight: FontWeight.bold),
+            style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
           ),
           Text(
             'B  ${row.b.label}',
-            style: const TextStyle(color: _teal, fontWeight: FontWeight.bold),
+            style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
           ),
           if (row.a.waiting || row.b.waiting)
             const Text(
@@ -221,8 +206,12 @@ class _SmtScreenState extends State<SmtScreen>
         placement = option.placement;
         _seek(0);
       },
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Container(
+        decoration: BoxDecoration(
+          color: active ? butter : panel,
+          border: const Border(bottom: rule),
+        ),
+        padding: const EdgeInsets.all(8),
         child: Column(
           children: [
             Row(
@@ -230,29 +219,29 @@ class _SmtScreenState extends State<SmtScreen>
                 Icon(
                   active ? Icons.radio_button_checked : Icons.radio_button_off,
                   size: 18,
-                  color: _blue,
+                  color: ink,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     option.placement.label,
                     style: const TextStyle(
-                      color: _ink,
+                      color: ink,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
                 Text(
                   '${option.steps.length} steps',
-                  style: const TextStyle(color: _muted),
+                  style: const TextStyle(color: ink),
                 ),
               ],
             ),
             const SizedBox(height: 5),
             LinearProgressIndicator(
               value: option.steps.length / runs.first.steps.length,
-              color: active ? _blue : _muted,
-              backgroundColor: _panel,
+              color: ink,
+              backgroundColor: panel,
               minHeight: 5,
             ),
           ],
@@ -263,10 +252,10 @@ class _SmtScreenState extends State<SmtScreen>
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
+    backgroundColor: panel,
     appBar: AppBar(
-      backgroundColor: Colors.white,
-      foregroundColor: _ink,
+      backgroundColor: panel,
+      foregroundColor: ink,
       title: const Text('SMT lab'),
     ),
     body: SafeArea(
@@ -274,12 +263,12 @@ class _SmtScreenState extends State<SmtScreen>
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 600),
           child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
             children: [
               const Text(
                 'Two threads, one core',
                 style: TextStyle(
-                  color: _ink,
+                  color: ink,
                   fontWeight: FontWeight.bold,
                   fontSize: 20,
                 ),
@@ -298,7 +287,6 @@ class _SmtScreenState extends State<SmtScreen>
                 children: [
                   for (final p in Pairing.values)
                     ChoiceChip(
-                      showCheckmark: false,
                       label: Text(p.label),
                       selected: p == pairing,
                       onSelected: (_) {
@@ -314,10 +302,7 @@ class _SmtScreenState extends State<SmtScreen>
               const SizedBox(height: 12),
               Text(
                 '${run.overlap} steps in parallel  ·  ${run.waits} waits',
-                style: const TextStyle(
-                  color: _ink,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
               ),
               const Text(
                 'Compare the same 12 requests. Tap a placement to inspect its schedule.',

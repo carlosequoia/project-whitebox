@@ -14,11 +14,7 @@ import 'simulation_screen.dart';
 import 'smt_screen.dart';
 import 'specs_sheet.dart';
 import 'workload_screen.dart';
-
-const ink = Color(0xff122442),
-    accent = Color(0xff165be3),
-    muted = Color(0xff536682);
-const panel = Color(0xfff1f6fd);
+import 'cpu_theme.dart';
 
 class ExplorerScreen extends StatefulWidget {
   const ExplorerScreen({
@@ -80,11 +76,18 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     height: 48,
     child: Row(
       children: [
-        if (!MediaQuery.disableAnimationsOf(context))
+        if (!(ExplorerMotion.maybeOf(context)?.systemReduced ??
+            MediaQuery.disableAnimationsOf(context)))
           IconButton(
             tooltip: scene.reducedMotion ? 'Enable motion' : 'Reduce motion',
-            onPressed: () =>
-                setState(() => scene.reducedMotion = _still = !_still),
+            onPressed: () {
+              final motion = ExplorerMotion.maybeOf(context);
+              if (motion == null) {
+                setState(() => scene.reducedMotion = _still = !_still);
+              } else {
+                motion.onChanged(!scene.reducedMotion);
+              }
+            },
             icon: Icon(
               scene.reducedMotion ? Icons.play_arrow : Icons.pause,
               color: ink,
@@ -92,7 +95,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
           ),
         IconButton(
           tooltip: 'Reset light',
-          icon: const Icon(Icons.wb_sunny_outlined, color: accent),
+          icon: const Icon(Icons.wb_sunny_outlined, color: ink),
           onPressed: () => scene.aimLight(ExplorerScene.defaultLight),
         ),
         Expanded(
@@ -125,7 +128,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       final last = scene.trail.length;
       final font = MediaQuery.textScalerOf(context).scale(14);
       var start = last;
-      var width = font * .65 * _crumb(last).length;
+      var width = 14 + font * .65 * _crumb(last).length;
       while (start > 0) {
         final more = font * .65 * _crumb(start - 1).length + 16;
         if (width + more + (start > 1 ? 38 : 0) > bounds.maxWidth) break;
@@ -136,17 +139,19 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       return Row(
         children: [
           if (start > 0)
-            PopupMenuButton<int>(
-              tooltip: 'Earlier levels',
-              onSelected: scene.goTo,
-              itemBuilder: (_) => [
-                for (int i = 0; i < start; i++)
-                  PopupMenuItem(value: i, child: Text(_crumb(i))),
-              ],
-              child: const SizedBox(
-                width: 36,
-                height: 40,
-                child: Icon(Icons.more_horiz, size: 19, color: muted),
+            SizedBox(
+              width: 38,
+              child: PopupMenuButton<int>(
+                tooltip: 'Earlier levels',
+                onSelected: scene.goTo,
+                itemBuilder: (_) => [
+                  for (int i = 0; i < start; i++)
+                    PopupMenuItem(value: i, child: Text(_crumb(i))),
+                ],
+                padding: EdgeInsets.zero,
+
+                style: keyStyle(inset: 2, minimum: const Size(34, 40)),
+                icon: const Icon(Icons.more_horiz, size: 19),
               ),
             ),
           Flexible(
@@ -156,11 +161,16 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 children: [
                   for (int i = start; i <= last; i++) ...[
                     if (i > start)
-                      const Icon(Icons.chevron_right, size: 16, color: muted),
+                      const Icon(Icons.chevron_right, size: 16, color: ink),
                     InkWell(
+                      borderRadius: corners,
                       onTap: () => scene.goTo(i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Container(
+                        decoration: i == last ? surface(butter) : null,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: i == last ? 7 : 0,
+                          vertical: 5,
+                        ),
                         child: Text(
                           short
                               ? switch (scene.level) {
@@ -173,7 +183,10 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                           semanticsLabel: _crumb(i),
                           style: TextStyle(
                             fontWeight: FontWeight.w600,
-                            color: i == last ? accent : muted,
+                            color: ink,
+                            decoration: i == last
+                                ? null
+                                : TextDecoration.underline,
                           ),
                         ),
                       ),
@@ -207,14 +220,91 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       MediaQuery.textScalerOf(context).scale(14) > 18;
 
   bool get _compactLayers {
+    if (_short) return true;
     if (MediaQuery.textScalerOf(context).scale(14) > 18) return true;
     if (!widget.refined) return false;
     final width = MediaQuery.sizeOf(context).width;
     return (_inside && width < 410) || (scene.expanded && width < 360);
   }
 
+  Widget _sections() => LayoutBuilder(
+    builder: (_, bounds) {
+      final wide = bounds.maxWidth >= 350 || !widget.refined;
+      Widget link(
+        String label,
+        IconData icon,
+        int width,
+        Color fill,
+        VoidCallback open,
+      ) => Expanded(
+        flex: width,
+        child: TextButton(
+          style: keyStyle(fill: fill, inset: 5, fontSize: 13),
+          onPressed: open,
+          child: KeyLabel(label, icon: wide ? icon : null),
+        ),
+      );
+      return Row(
+        children: [
+          link(
+            'Learn',
+            Icons.school_outlined,
+            9,
+            lavender,
+            () => _open(
+              LessonScreen(
+                session: learning.lessons,
+                challenges: widget.refined ? learning.challenges : null,
+                learning: widget.refined ? learning : null,
+              ),
+            ),
+          ),
+          if (widget.refined)
+            link(
+              'SMT',
+              Icons.call_split_rounded,
+              7,
+              sky,
+              () => _open(const SmtScreen()),
+            ),
+          link(
+            'Workloads',
+            Icons.stacked_bar_chart,
+            13,
+            sky,
+            () => _open(
+              WorkloadScreen(
+                openSite: widget.refined ? _inspection : null,
+                program: program,
+                onProgram: widget.refined ? (value) => program = value : null,
+              ),
+            ),
+          ),
+          link(
+            'Specs',
+            Icons.list_alt_rounded,
+            9,
+            panel,
+            () => _openSheet<void>(const SpecsSheet()),
+          ),
+        ],
+      );
+    },
+  );
+
+  bool get _short =>
+      MediaQuery.sizeOf(context).height -
+          MediaQuery.paddingOf(context).vertical <
+      600;
+  Widget _lightButton() => IconButton(
+    tooltip: 'Studio lighting',
+    style: keyStyle(fill: sky, minimum: const Size.square(40), inset: 5),
+    icon: const Icon(Icons.wb_sunny_outlined),
+    onPressed: () => setState(() => _lighting = true),
+  );
+
   Widget _header() => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 18),
+    padding: const EdgeInsets.symmetric(horizontal: 12),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -239,116 +329,40 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   alignment: Alignment.centerRight,
                   child: Text(
                     'From CCD ${site.ccd + 1} · Core ${site.core! + 1}',
-                    style: const TextStyle(color: muted),
+                    style: const TextStyle(color: ink),
                   ),
                 ),
               ),
             ],
           )
         else
-          LayoutBuilder(
-            builder: (context, bounds) => Row(
-              children: [
-                if (widget.refined && scene.flow == null)
-                  IconButton(
-                    tooltip: 'Studio lighting',
-                    icon: const Icon(Icons.wb_sunny_outlined, color: accent),
-                    onPressed: () => setState(() => _lighting = true),
-                  )
-                else
-                  const Icon(Icons.memory_rounded, color: accent, size: 26),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: bounds.maxWidth < 400
-                      ? const SizedBox.shrink()
-                      : const FittedBox(
-                          fit: BoxFit.scaleDown,
-                          alignment: Alignment.centerLeft,
-                          child: Text(
-                            'CPU Explorer',
-                            style: TextStyle(
-                              color: accent,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 16,
-                            ),
-                          ),
-                        ),
-                ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxWidth: bounds.maxWidth - (widget.refined ? 56 : 34),
-                  ),
-                  child: TextButtonTheme(
-                    data: widget.refined && bounds.maxWidth < 360
-                        ? TextButtonThemeData(
-                            style: TextButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
-                              ),
-                              minimumSize: const Size(44, 48),
-                            ),
-                          )
-                        : TextButtonTheme.of(context),
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Row(
-                        children: [
-                          TextButton(
-                            onPressed: () => _open(
-                              LessonScreen(
-                                session: learning.lessons,
-                                challenges: widget.refined
-                                    ? learning.challenges
-                                    : null,
-                                learning: widget.refined ? learning : null,
-                              ),
-                            ),
-                            child: const Text('Learn'),
-                          ),
-                          if (widget.refined)
-                            TextButton(
-                              onPressed: () => _open(const SmtScreen()),
-                              child: const Text('SMT'),
-                            ),
-                          TextButton(
-                            onPressed: () => _open(
-                              WorkloadScreen(
-                                openSite: widget.refined ? _inspection : null,
-                                program: program,
-                                onProgram: widget.refined
-                                    ? (value) => program = value
-                                    : null,
-                              ),
-                            ),
-                            child: const Text('Workloads'),
-                          ),
-                          TextButton.icon(
-                            onPressed: () =>
-                                _openSheet<void>(const SpecsSheet()),
-                            icon: widget.refined && bounds.maxWidth < 320
-                                ? null
-                                : const Icon(Icons.list_alt_rounded, size: 19),
-                            label: const Text('Specs'),
-                          ),
-                        ],
-                      ),
+          _sections(),
+        if (!_short)
+          Row(
+            children: [
+              const PackageMark(size: 28),
+              const SizedBox(width: 9),
+              const Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    processor,
+                    style: TextStyle(
+                      color: ink,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -1,
                     ),
                   ),
                 ),
-              ],
-            ),
+              ),
+              if (widget.refined && scene.flow == null && !_lighting)
+                _lightButton()
+              else
+                const SizedBox(height: 44),
+            ],
           ),
-        const FittedBox(
-          child: Text(
-            processor,
-            style: TextStyle(
-              color: ink,
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -.9,
-            ),
-          ),
-        ),
         SizedBox(
           height: 42,
           child: Row(
@@ -368,7 +382,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                       stages[scene.flow!.step].$1,
                       style: const TextStyle(
                         fontSize: 18,
-                        color: accent,
+                        color: ink,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -383,14 +397,28 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 const Expanded(
                   child: Text(
                     'Cache miss',
-                    style: TextStyle(
-                      color: accent,
-                      fontWeight: FontWeight.bold,
+                    style: TextStyle(color: ink, fontWeight: FontWeight.bold),
+                  ),
+                )
+              else if (_short && !_inside && !scene.expanded)
+                const Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      processor,
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: -.6,
+                      ),
                     ),
                   ),
                 )
               else
                 Expanded(child: _breadcrumbs()),
+              if (_short && widget.refined && scene.flow == null && !_lighting)
+                _lightButton(),
               if (widget.refined && scene.flow == null && scene.trace == null)
                 IconButton(
                   tooltip: 'Choose a part',
@@ -444,69 +472,63 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     }
   }
 
-  Widget _modes() => Container(
-    margin: const EdgeInsets.fromLTRB(14, 0, 14, 10),
-    decoration: BoxDecoration(
-      color: panel,
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Row(
-      children: [
-        for (final flow in [false, true])
-          Expanded(
-            flex: flow ? 12 : 9,
-            child: TextButton.icon(
-              style: TextButton.styleFrom(
-                minimumSize: const Size(0, 46),
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                backgroundColor: flow == (scene.flow != null) ? ink : panel,
-                foregroundColor: flow == (scene.flow != null)
-                    ? Colors.white
-                    : muted,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
-              ),
-              onPressed: () {
-                if (flow && _lighting) setState(() => _lighting = false);
-                scene.showFlow(flow);
-              },
-              icon: Icon(
-                flow ? Icons.route_outlined : Icons.view_in_ar_outlined,
-                size: 16,
-              ),
-              label: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(flow ? 'How It Works' : '3D view'),
-              ),
-            ),
+  Widget _modes() {
+    Widget mode(
+      String label,
+      IconData icon,
+      int flex,
+      VoidCallback action, {
+      bool selected = false,
+      Color fill = panel,
+    }) => Expanded(
+      flex: flex,
+      child: Semantics(
+        selected: selected,
+        child: TextButton(
+          style: keyStyle(
+            inset: 5,
+            selected: selected,
+            fill: fill,
+            minimum: const Size(0, 46),
           ),
-        Expanded(
-          flex: 10,
-          child: TextButton(
-            style: TextButton.styleFrom(
-              padding: const EdgeInsets.symmetric(horizontal: 4),
-              minimumSize: const Size(0, 46),
-            ),
-            onPressed: () => _open(const SimulationScreen()),
-            child: const FittedBox(
-              child: Text(
-                'Simulate',
-                style: TextStyle(fontWeight: FontWeight.bold, color: accent),
-              ),
-            ),
-          ),
+          onPressed: action,
+          child: KeyLabel(label, icon: icon),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 0, 12, 10),
+      child: Row(
+        children: [
+          mode(
+            '3D view',
+            Icons.view_in_ar_outlined,
+            10,
+            () => scene.showFlow(false),
+            selected: scene.flow == null,
+          ),
+          mode('How It Works', Icons.route_outlined, 14, () {
+            if (_lighting) setState(() => _lighting = false);
+            scene.showFlow(true);
+          }, selected: scene.flow != null),
+          mode(
+            'Simulate',
+            Icons.play_circle_outline,
+            11,
+            () => _open(const SimulationScreen()),
+            fill: lavender,
+          ),
+        ],
+      ),
+    );
+  }
 
   Future<T?> _openSheet<T>(Widget sheet) async {
     scene.pauseEngine();
     try {
       return await showModalBottomSheet<T>(
         context: context,
-        backgroundColor: Colors.white,
+        backgroundColor: panel,
         showDragHandle: true,
         useSafeArea: true,
         isScrollControlled: true,
@@ -531,12 +553,9 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     final stage = stages[flow.step];
     final compact = _compactFlow;
     return Container(
-      margin: const EdgeInsets.fromLTRB(14, 6, 14, 8),
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(20),
-      ),
+      margin: const EdgeInsets.fromLTRB(13, 6, 16, 8),
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      decoration: surface(panel, true),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -561,9 +580,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                           ),
                         ),
                         TextButton(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                          ),
+                          style: keyStyle(fill: sky, inset: 6),
                           onPressed: _inspect,
                           child: const Text('Details'),
                         ),
@@ -572,7 +589,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                           '${flow.step + 1} / ${stages.length}',
                           style: const TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: accent,
+                            color: ink,
                           ),
                         ),
                       ],
@@ -580,10 +597,10 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   Text(
                     stage.$2,
                     style: const TextStyle(
-                      fontFamily: 'Roboto',
+                      fontFamily: mono,
                       fontSize: 14,
                       height: 1.35,
-                      color: muted,
+                      color: ink,
                     ),
                   ),
                 ],
@@ -596,7 +613,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
             child: Row(
               children: [
                 FilledButton.icon(
-                  style: FilledButton.styleFrom(backgroundColor: accent),
+                  style: keyStyle(fill: flow.playing ? mint : panel),
                   onPressed: scene.togglePlay,
                   icon: Icon(flow.playing ? Icons.pause : Icons.play_arrow),
                   label: Text(flow.playing ? 'Pause' : 'Play'),
@@ -617,7 +634,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                     '${flow.step + 1}/${stages.length}',
                     semanticsLabel:
                         'Stage ${flow.step + 1} of ${stages.length}',
-                    style: const TextStyle(color: muted, fontSize: 13),
+                    style: const TextStyle(color: ink, fontSize: 13),
                   ),
               ],
             ),
@@ -632,10 +649,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
       padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(16),
-      ),
+      decoration: surface(panel, true),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -665,6 +679,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   icon: const Icon(Icons.skip_previous),
                 ),
                 IconButton.filled(
+                  style: keyStyle(fill: trace.playing ? mint : panel, inset: 5),
                   tooltip: trace.last
                       ? 'Replay trace'
                       : trace.playing
@@ -696,7 +711,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
           ),
           LinearProgressIndicator(
             value: (trace.index + 1) / trace.steps.length,
-            color: accent,
+            color: ink,
           ),
           const SizedBox(height: 5),
           Text(
@@ -705,13 +720,42 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
           ),
           Text(
             trace.current.detail,
-            style: const TextStyle(fontFamily: 'Roboto', color: muted),
+            style: const TextStyle(fontFamily: mono, color: ink),
           ),
           const Text(
             'Illustrative steps. Tap a highlighted block to pause.',
-            style: TextStyle(color: muted, fontSize: 11),
+            style: TextStyle(color: ink, fontSize: 11),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _partButton(Part item, {bool simple = false}) {
+    final selected = scene.selected == item;
+    return Semantics(
+      selected: selected,
+      child: TextButton(
+        style: keyStyle(
+          raised: false,
+          selected: selected,
+          fontSize: 13,
+          minimum: const Size(0, 40),
+          inset: simple ? 4 : 7,
+        ),
+        onPressed: () => scene.select(item),
+        child: KeyLabel(
+          item.name,
+          icon: simple
+              ? null
+              : selected
+              ? Icons.check
+              : item.color == gray
+              ? Icons.block
+              : item.inside != null
+              ? Icons.layers_outlined
+              : Icons.memory,
+        ),
       ),
     );
   }
@@ -732,11 +776,13 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
             Level.package =>
               scene.expanded
                   ? 'Lid, silicon and substrate. Drag to orbit or tap a die to inspect it.'
+                  : _short
+                  ? 'Drag, pinch or tap'
                   : 'Drag to orbit, pinch or scroll to zoom, or pan with two fingers. Tap the lid to look inside.',
             Level.dies =>
               'Choose a compute die or the I/O die to explore its layout.',
             Level.ccd =>
-              'Six blue sites are enabled. The two gray sites are disabled.',
+              'Six core sites are enabled. The other two are disabled.',
             Level.io =>
               'Select a block to learn how the processor communicates.',
             Level.core => 'Inspect the front end, execution units and caches.',
@@ -746,7 +792,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
       scene.focusTitle ?? (scene.expanded ? 'Exploded view' : title),
       style: const TextStyle(
         fontSize: 19,
-        fontWeight: FontWeight.w800,
+        fontWeight: FontWeight.w700,
         color: ink,
       ),
     );
@@ -763,17 +809,24 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
           )
         : Row(
             children: [
-              Expanded(child: heading),
+              Expanded(
+                child: _short
+                    ? FittedBox(
+                        alignment: Alignment.centerLeft,
+                        fit: BoxFit.scaleDown,
+                        child: heading,
+                      )
+                    : heading,
+              ),
               ...actions,
             ],
           );
     return Container(
-      margin: const EdgeInsets.fromLTRB(14, 8, 14, 10),
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(20),
-      ),
+      margin: const EdgeInsets.fromLTRB(13, 6, 16, 10),
+      padding: _short
+          ? const EdgeInsets.fromLTRB(8, 1, 8, 3)
+          : const EdgeInsets.fromLTRB(12, 6, 12, 8),
+      decoration: surface(panel, true),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -784,22 +837,23 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 widget.site == null &&
                 scene.level == Level.package)
               TextButton(
+                style: keyStyle(fill: sky, inset: 7),
                 onPressed: () =>
                     _open(WorkloadScreen(live: true, openSite: _inspection)),
-                child: const Text('Live'),
+                child: const KeyLabel('Live', icon: Icons.sensors),
               ),
             if (widget.refined &&
                 part == null &&
                 !scene.expanded &&
                 scene.level != Level.io)
               TextButton.icon(
+                style: keyStyle(fill: lavender, inset: 7),
                 onPressed: () => scene.startTrace(),
                 icon: const Icon(Icons.route_outlined, size: 18),
                 label: const Text('Trace'),
               ),
             if (part?.inside != null)
               FilledButton(
-                style: FilledButton.styleFrom(backgroundColor: accent),
                 onPressed: scene.enter,
                 child: Text(scene.level == Level.package ? 'Delid' : 'Explore'),
               ),
@@ -813,50 +867,47 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
           Text(
             part?.description ?? hint,
             style: const TextStyle(
-              fontFamily: 'Roboto',
-              color: muted,
+              fontFamily: mono,
+              color: ink,
               fontSize: 14,
               height: 1.4,
             ),
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: _short ? 2 : 6),
           SizedBox(
             height: 42,
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(context).copyWith(
-                dragDevices: const {
-                  PointerDeviceKind.touch,
-                  PointerDeviceKind.mouse,
-                  PointerDeviceKind.trackpad,
-                  PointerDeviceKind.stylus,
-                },
-              ),
-              child: ListView.separated(
-                key: ValueKey((scene.level, scene.expanded)),
-                scrollDirection: Axis.horizontal,
-                itemCount: scene.parts.length,
-                separatorBuilder: (_, _) => const SizedBox(width: 6),
-                itemBuilder: (_, index) {
-                  final item = scene.parts[index];
-                  return ActionChip(
-                    backgroundColor: part == item
-                        ? const Color(0xffdceaff)
-                        : Colors.white,
-                    side: const BorderSide(color: Color(0xffd5e1f2)),
-                    avatar: Icon(
-                      Icons.square_rounded,
-                      size: 13,
-                      color: Color(0xff000000 | item.color),
+            child:
+                scene.level == Level.package &&
+                    !scene.expanded &&
+                    !large &&
+                    scene.parts.length == 3
+                ? Row(
+                    children: [
+                      for (final part in scene.parts)
+                        Expanded(
+                          flex: part.name.length + 3,
+                          child: _partButton(part, simple: true),
+                        ),
+                    ],
+                  )
+                : ScrollConfiguration(
+                    behavior: ScrollConfiguration.of(context).copyWith(
+                      dragDevices: const {
+                        PointerDeviceKind.touch,
+                        PointerDeviceKind.mouse,
+                        PointerDeviceKind.trackpad,
+                        PointerDeviceKind.stylus,
+                      },
                     ),
-                    label: Text(
-                      item.name,
-                      style: const TextStyle(fontSize: 13, color: ink),
+                    child: ListView.separated(
+                      key: ValueKey((scene.level, scene.expanded)),
+                      scrollDirection: Axis.horizontal,
+                      itemCount: scene.parts.length,
+                      separatorBuilder: (_, _) => const SizedBox(width: 6),
+                      itemBuilder: (_, index) =>
+                          _partButton(scene.parts[index]),
                     ),
-                    onPressed: () => scene.select(item),
-                  );
-                },
-              ),
-            ),
+                  ),
           ),
         ],
       ),
@@ -864,59 +915,63 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: Colors.white,
-    body: SafeArea(
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 640),
-          child: ValueListenableBuilder<int>(
-            valueListenable: scene.changed,
-            builder: (_, _, _) => PopScope<void>(
-              canPop: !_lighting && !_inside && !scene.expanded,
-              onPopInvokedWithResult: (didPop, result) {
-                if (!didPop) _return();
-              },
-              child: Column(
-                children: [
-                  const SizedBox(height: 8),
-                  _header(),
-                  Expanded(
-                    child: OrbitViewport(
-                      game: scene,
-                      label: scene.flow != null
-                          ? 'Cache miss animation'
-                          : scene.trace != null
-                          ? 'Core trace, ${scene.trace!.current.title}'
-                          : '3D view, ${scene.focusTitle ?? _crumb(scene.trail.length)}',
-                      onReset: scene.reset,
-                      onMove: scene.move,
-                      onTap: scene.tap,
-                      onTouch: (delta) => scene.touches += delta,
+  Widget build(BuildContext context) => MediaQuery(
+    data: MediaQuery.of(context)
+        .copyWith(disableAnimations: scene.reducedMotion),
+    child: Scaffold(
+      backgroundColor: Colors.white,
+      body: SafeArea(
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: ValueListenableBuilder<int>(
+              valueListenable: scene.changed,
+              builder: (_, _, _) => PopScope<void>(
+                canPop: !_lighting && !_inside && !scene.expanded,
+                onPopInvokedWithResult: (didPop, result) {
+                  if (!didPop) _return();
+                },
+                child: Column(
+                  children: [
+                    SizedBox(height: _short ? 3 : 8),
+                    _header(),
+                    Expanded(
+                      child: OrbitViewport(
+                        game: scene,
+                        label: scene.flow != null
+                            ? 'Cache miss animation'
+                            : scene.trace != null
+                            ? 'Core trace, ${scene.trace!.current.title}'
+                            : '3D view, ${scene.focusTitle ?? _crumb(scene.trail.length)}',
+                        onReset: scene.reset,
+                        onMove: scene.move,
+                        onTap: scene.tap,
+                        onTouch: (delta) => scene.touches += delta,
+                      ),
                     ),
-                  ),
-                  FittedBox(
-                    child: Text(
-                      scene.flow == null
-                          ? 'simplified schematic, not to scale'
-                          : 'Simplified cache-miss path • not to scale',
-                      style: const TextStyle(fontSize: 12, color: muted),
+                    FittedBox(
+                      child: Text(
+                        scene.flow == null
+                            ? 'simplified schematic, not to scale'
+                            : 'Simplified cache-miss path • not to scale',
+                        style: const TextStyle(fontSize: 12, color: ink),
+                      ),
                     ),
-                  ),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(
-                      // Keep the core projection still as trace captions wrap.
-                      minHeight: scene.trace == null
-                          ? 0
-                          : MediaQuery.sizeOf(context).height * .30,
-                      maxHeight: MediaQuery.sizeOf(context).height * .30,
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        // Keep the core projection still as trace captions wrap.
+                        minHeight: scene.trace == null
+                            ? 0
+                            : MediaQuery.sizeOf(context).height * .30,
+                        maxHeight: MediaQuery.sizeOf(context).height * .30,
+                      ),
+                      child: scene.flow == null
+                          ? SingleChildScrollView(child: _details())
+                          : _playback(),
                     ),
-                    child: scene.flow == null
-                        ? SingleChildScrollView(child: _details())
-                        : _playback(),
-                  ),
-                  _modes(),
-                ],
+                    _modes(),
+                  ],
+                ),
               ),
             ),
           ),

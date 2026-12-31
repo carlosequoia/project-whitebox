@@ -3,11 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import '../explorer/cache_experiment.dart';
 import '../explorer/simulation.dart';
 import '../explorer/simulation_game.dart';
+import 'cpu_theme.dart';
 
-const _ink = Color(0xff102745);
-const _blue = Color(0xff1858de);
-const _pale = Color(0xffedf3fc);
-const _caption = TextStyle(fontFamily: 'Roboto', color: _ink, height: 1.4);
+const _caption = TextStyle(fontFamily: mono, color: ink, height: 1.4);
 
 class ExperimentsSheet extends StatefulWidget {
   const ExperimentsSheet({super.key, required this.game});
@@ -50,36 +48,48 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
 
   Widget _row(CpuSimulation trace) {
     final active = current.source == trace.source;
-    return Material(
-      color: active ? _pale : Colors.white,
-      borderRadius: BorderRadius.circular(10),
+    return Semantics(
+      selected: active,
       child: InkWell(
         onTap: () => _apply(trace),
-        borderRadius: BorderRadius.circular(10),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        child: Container(
+          decoration: BoxDecoration(
+            color: active ? butter : panel,
+            border: const Border(bottom: rule),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 11),
           child: Row(
             children: [
+              Icon(
+                active ? Icons.radio_button_checked : Icons.radio_button_off,
+                size: 18,
+              ),
+              const SizedBox(width: 6),
               SizedBox(
-                width: 42,
-                child: Text(
-                  trace.source.label,
-                  style: const TextStyle(fontWeight: FontWeight.bold),
+                width: 45,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    trace.source.label,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ),
               ),
               Expanded(
                 child: LinearProgressIndicator(
                   value: trace.last / traces.last.last,
-                  color: active ? _blue : const Color(0xff7a99ce),
-                  backgroundColor: const Color(0xffe2eaf7),
-                  minHeight: 7,
+                  color: ink,
+                  backgroundColor: panel,
+                  minHeight: 6,
                 ),
               ),
               SizedBox(
-                width: 105,
-                child: Text(
-                  '${trace.blockedMultiply} / ${trace.last}',
-                  textAlign: TextAlign.end,
+                width: 94,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text('${trace.blockedMultiply} / ${trace.last}'),
                 ),
               ),
             ],
@@ -93,27 +103,27 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
     final selected = i == access.slot;
     final value = access.slots[i];
     return Expanded(
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 220),
-        margin: const EdgeInsets.all(3),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: !selected
-              ? _pale
-              : access.hit
-              ? const Color(0xff007567)
-              : _blue,
-          borderRadius: BorderRadius.circular(9),
-        ),
-        child: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 180),
-          child: Text(
+      child: Semantics(
+        selected: selected,
+        child: Container(
+          margin: const EdgeInsets.all(3),
+          padding: const EdgeInsets.symmetric(vertical: 11, horizontal: 4),
+          decoration: BoxDecoration(
+            color: !selected
+                ? panel
+                : access.hit
+                ? mint
+                : pink,
+            border: Border.all(color: ink, width: selected ? 2 : 1),
+            borderRadius: corners,
+          ),
+          child: KeyLabel(
             value == null ? 'Empty' : 'Line $value',
-            key: ValueKey(value),
-            style: TextStyle(
-              color: selected ? Colors.white : _ink,
-              fontWeight: FontWeight.bold,
-            ),
+            icon: !selected
+                ? null
+                : access.hit
+                ? Icons.done
+                : Icons.close,
           ),
         ),
       ),
@@ -140,7 +150,7 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
     const heading = TextStyle(
       fontSize: 19,
       fontWeight: FontWeight.bold,
-      color: _ink,
+      color: ink,
     );
     return SafeArea(
       child: SingleChildScrollView(
@@ -148,19 +158,15 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
-              children: [
-                const Expanded(child: Text('Compare runs', style: heading)),
-                IconButton(
-                  tooltip: 'Close experiments',
-                  onPressed: () => Navigator.pop(context),
-                  icon: const Icon(Icons.close),
-                ),
-              ],
+            const SheetHeading(
+              'Compare runs',
+              Icons.compare_arrows,
+              fill: panel,
+              close: 'Close experiments',
             ),
             Text(
               'X = ${current.input} · Predict ${current.predictTaken ? "taken" : "not taken"}',
-              style: const TextStyle(color: _blue),
+              style: const TextStyle(color: ink),
             ),
             const SizedBox(height: 6),
             const Text(
@@ -183,16 +189,18 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
               spacing: 8,
               children: [
                 OutlinedButton(
+                  style: keyStyle(raised: false),
                   onPressed: () => _jump(current.loadReady),
                   child: Text('Load · ${current.loadReady}'),
                 ),
                 OutlinedButton(
+                  style: keyStyle(raised: false),
                   onPressed: () => _jump(current.resolution),
                   child: Text('Branch · ${current.resolution}'),
                 ),
               ],
             ),
-            const Divider(),
+            const Divider(height: 24),
             const Text('Cache lab', style: heading),
             const SizedBox(height: 6),
             const Text(
@@ -206,7 +214,7 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
                 for (final w in Workload.values)
                   ChoiceChip(
                     label: Text(w.label),
-                    showCheckmark: false,
+
                     selected: w == workload,
                     onSelected: (_) => setState(() {
                       workload = w;
@@ -220,27 +228,11 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
               children: [
                 for (int i = 0; i < trace.length; i++)
                   Expanded(
-                    child: Semantics(
+                    child: StepCell(
+                      '${trace[i].line}',
                       label: 'Access ${i + 1}, line ${trace[i].line}',
-                      selected: step == i,
-                      child: InkWell(
-                        onTap: () => setState(() => step = i),
-                        child: Container(
-                          alignment: Alignment.center,
-                          height: 42,
-                          margin: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: step == i ? _ink : _pale,
-                            borderRadius: BorderRadius.circular(7),
-                          ),
-                          child: Text(
-                            '${trace[i].line}',
-                            style: TextStyle(
-                              color: step == i ? Colors.white : _ink,
-                            ),
-                          ),
-                        ),
-                      ),
+                      current: step == i,
+                      onTap: () => setState(() => step = i),
                     ),
                   ),
               ],
@@ -257,7 +249,7 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
             const SizedBox(height: 6),
             Text(
               '$event · Line ${access.line} · ${access.hits}/${step + 1} hits',
-              style: const TextStyle(fontWeight: FontWeight.bold, color: _ink),
+              style: const TextStyle(fontWeight: FontWeight.bold, color: ink),
             ),
             Text(action, style: _caption),
             Row(
@@ -271,9 +263,7 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
                 Text('${step + 1} / ${trace.length}'),
                 Flexible(
                   child: FilledButton(
-                    style: FilledButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                    ),
+                    style: keyStyle(inset: 9, fill: panel),
                     onPressed: () =>
                         setState(() => step = (step + 1) % trace.length),
                     child: FittedBox(
@@ -286,7 +276,7 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
                 ),
               ],
             ),
-            const Divider(),
+            const Divider(height: 24),
             const Text(
               'Hits across all eight accesses',
               style: TextStyle(fontWeight: FontWeight.bold),
@@ -298,10 +288,16 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
                   children: [
                     SizedBox(width: 90, child: Text(w.label)),
                     Expanded(
-                      child: LinearProgressIndicator(
-                        value: examples[w.index].last.hits / 8,
-                        color: const Color(0xff007567),
-                        minHeight: 7,
+                      child: Container(
+                        decoration: BoxDecoration(
+                          border: Border.all(color: ink),
+                        ),
+                        child: LinearProgressIndicator(
+                          value: examples[w.index].last.hits / 8,
+                          color: ink,
+                          backgroundColor: panel,
+                          minHeight: 7,
+                        ),
                       ),
                     ),
                     Text('  ${examples[w.index].last.hits}/8'),

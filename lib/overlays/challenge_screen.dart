@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/challenges.dart';
+import '../audio/sound.dart';
 import 'cpu_theme.dart';
 
 const _copy = TextStyle(
@@ -30,12 +31,20 @@ class _ChallengeScreenState extends State<ChallengeScreen> {
 
   Widget _controls() {
     final run = FilledButton.icon(
-      onPressed: () => _change(game.run),
+      onPressed: () {
+        _change(game.run);
+        sound.play(
+          game.result!.cost <= puzzle.target ? Cue.complete : Cue.retry,
+        );
+      },
       icon: const Icon(Icons.play_arrow),
       label: const Text('Run'),
     );
     final reset = TextButton(
-      onPressed: () => _change(game.reset),
+      onPressed: () {
+        sound.play(Cue.reset);
+        _change(game.reset);
+      },
       child: const Text('Reset order'),
     );
     if (MediaQuery.textScalerOf(context).scale(14) > 18) {

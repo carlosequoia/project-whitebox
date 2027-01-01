@@ -11,6 +11,7 @@ import '../explorer/lessons.dart';
 import 'simulation_screen.dart';
 import 'pause_on_leave.dart';
 import 'cpu_theme.dart';
+import '../audio/sound.dart';
 
 const _body = TextStyle(
   fontFamily: mono,
@@ -45,12 +46,34 @@ class _LessonScreenState extends State<LessonScreen>
   bool paused = false;
 
   @override
+  void initState() {
+    super.initState();
+    widget.learning?.storage.addListener(_saved);
+  }
+
+  void _saved() {
+    if (widget.learning?.storage.value == SaveState.writeFailed) {
+      sound.play(Cue.error);
+    }
+  }
+
+  @override
+  void didUpdateWidget(LessonScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.learning != oldWidget.learning) {
+      oldWidget.learning?.storage.removeListener(_saved);
+      widget.learning?.storage.addListener(_saved);
+    }
+  }
+
+  @override
   void pausePlayback() {
     if (replay != null) _toggleReplay();
   }
 
   @override
   void dispose() {
+    widget.learning?.storage.removeListener(_saved);
     replay?.cancel();
     super.dispose();
   }
@@ -62,6 +85,7 @@ class _LessonScreenState extends State<LessonScreen>
   }
 
   void _seek(int index) => setState(() {
+    if (step != index) sound.play(Cue.select);
     _stop();
     step = index;
   });
@@ -80,6 +104,7 @@ class _LessonScreenState extends State<LessonScreen>
       replay = Timer.periodic(const Duration(milliseconds: 1400), (_) {
         setState(() {
           step++;
+          sound.play(Cue.select, automatic: true);
           if (step == lesson.frames.length - 1) _stop();
         });
       });
@@ -289,6 +314,7 @@ class _LessonScreenState extends State<LessonScreen>
             ),
             onPressed: () => setState(() {
               session.answers[session.index] = choice;
+              sound.play(choice == lesson.answer ? Cue.correct : Cue.retry);
               widget.learning?.save();
               step = lesson.reveal;
             }),
@@ -385,6 +411,7 @@ class _LessonScreenState extends State<LessonScreen>
             FilledButton(
               onPressed: () {
                 if (session.complete) {
+                  sound.play(Cue.complete);
                   setState(() {
                     _stop();
                     summary = true;

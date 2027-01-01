@@ -4,6 +4,7 @@ import '../explorer/cache_experiment.dart';
 import '../explorer/predictor.dart';
 import '../explorer/simulation.dart';
 import 'cpu_theme.dart';
+import '../audio/sound.dart';
 
 const _title = TextStyle(color: ink, fontWeight: FontWeight.bold, fontSize: 17);
 const _body = TextStyle(
@@ -106,6 +107,9 @@ class _PolicyState extends State<PolicyLab> {
           policy.index == i ? trial : -1,
           (index) => setState(() {
             policy = Predictor.values[i];
+            sound.play(
+              history[index].run.mispredicted ? Cue.flush : Cue.predict,
+            );
             trial = index;
           }),
           hits: [for (final e in history) !e.run.mispredicted],
@@ -176,12 +180,10 @@ class _PolicyState extends State<PolicyLab> {
           value: trace.last.hits / trace.length,
           height: 6,
         ),
-        _strip(
-          [for (final a in trace) a.hit ? 'H' : 'M'],
-          access,
-          (i) => setState(() => access = i),
-          hits: [for (final a in trace) a.hit],
-        ),
+        _strip([for (final a in trace) a.hit ? 'H' : 'M'], access, (i) {
+          sound.play(trace[i].hit ? Cue.l1 : Cue.miss);
+          setState(() => access = i);
+        }, hits: [for (final a in trace) a.hit]),
         Text(
           '#${access + 1} · Line ${event.line} · ${event.hit
               ? "Hit"
@@ -223,6 +225,7 @@ class _PolicyState extends State<PolicyLab> {
         foregroundColor: ink,
         title: const Text('Policy lab'),
         bottom: const TabBar(
+          enableFeedback: false,
           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 4),
           tabs: [
             Tab(text: 'Branches'),

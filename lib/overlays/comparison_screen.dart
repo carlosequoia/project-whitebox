@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../audio/sound.dart';
 import '../explorer/data.dart';
 import '../explorer/prototype/comparison_game.dart';
 import 'cpu_theme.dart';
 import 'orbit_viewport.dart';
+import 'sound_sheet.dart';
 
 class ComparisonScreen extends StatefulWidget {
   const ComparisonScreen({super.key});
@@ -99,6 +101,19 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                     ),
                                   ),
                                 ),
+                                SoundButton(
+                                  () => showModalBottomSheet<void>(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    useSafeArea: true,
+                                    showDragHandle: true,
+                                    backgroundColor: panel,
+                                    constraints: const BoxConstraints(
+                                      maxWidth: 560,
+                                    ),
+                                    builder: (_) => const SoundSheet(),
+                                  ),
+                                ),
                                 IconButton(
                                   style: keyStyle(
                                     fill: game.spinning ? mint : panel,
@@ -190,6 +205,8 @@ class _ComparisonScreenState extends State<ComparisonScreen> {
                                       min: -3.14,
                                       max: 3.14,
                                       activeColor: ink,
+                                      onChangeEnd: (_) =>
+                                          sound.play(Cue.select),
                                       onChanged: game.prototype
                                           ? (value) => setState(
                                               () => game.light = value,

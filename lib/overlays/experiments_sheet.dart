@@ -4,6 +4,7 @@ import '../explorer/cache_experiment.dart';
 import '../explorer/simulation.dart';
 import '../explorer/simulation_game.dart';
 import 'cpu_theme.dart';
+import '../audio/sound.dart';
 
 const _caption = TextStyle(fontFamily: mono, color: ink, height: 1.4);
 
@@ -33,6 +34,11 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
   Workload workload = Workload.reuse;
   int step = 0;
 
+  void _access(int index) {
+    sound.play(examples[workload.index][index].hit ? Cue.l1 : Cue.miss);
+    setState(() => step = index);
+  }
+
   void _apply(CpuSimulation choice) {
     widget.game.configure(
       source: choice.source,
@@ -51,6 +57,7 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
     return Semantics(
       selected: active,
       child: InkWell(
+        enableFeedback: false,
         onTap: () => _apply(trace),
         child: Container(
           decoration: BoxDecoration(
@@ -231,7 +238,7 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
                       '${trace[i].line}',
                       label: 'Access ${i + 1}, line ${trace[i].line}',
                       current: step == i,
-                      onTap: () => setState(() => step = i),
+                      onTap: () => _access(i),
                     ),
                   ),
               ],
@@ -256,15 +263,14 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
               children: [
                 IconButton(
                   tooltip: 'Previous access',
-                  onPressed: step == 0 ? null : () => setState(() => step--),
+                  onPressed: step == 0 ? null : () => _access(step - 1),
                   icon: const Icon(Icons.skip_previous),
                 ),
                 Text('${step + 1} / ${trace.length}'),
                 Flexible(
                   child: FilledButton(
                     style: keyStyle(inset: 9, fill: panel),
-                    onPressed: () =>
-                        setState(() => step = (step + 1) % trace.length),
+                    onPressed: () => _access((step + 1) % trace.length),
                     child: FittedBox(
                       fit: BoxFit.scaleDown,
                       child: Text(

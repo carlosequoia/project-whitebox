@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../explorer/power_study.dart';
 import '../explorer/workload.dart';
 import 'cpu_theme.dart';
+import '../audio/sound.dart';
 
 const _body = TextStyle(fontFamily: mono, color: ink, height: 1.4);
 
@@ -33,6 +34,7 @@ class _PowerSheetState extends State<PowerSheet> {
               min: .1,
               max: 1,
               divisions: 18,
+              onChangeEnd: (_) => sound.play(Cue.toggle),
               semanticFormatterCallback: (v) => '${(v * 100).round()} percent',
               onChanged: (v) => setState(() {
                 change(v);
@@ -110,6 +112,12 @@ class _PowerSheetState extends State<PowerSheet> {
               divisions: study.samples.length - 1,
               semanticFormatterCallback: (v) => 'Tick ${v.round() + 1}',
               onChanged: (v) => setState(() => tick = v.round()),
+              onChangeEnd: (_) => sound.play(
+                study.samples[tick].limit == ClockLimit.heat &&
+                        sound.audible(Channel.ambient)
+                    ? Cue.heat
+                    : Cue.select,
+              ),
             ),
             Text(
               'Tick ${tick + 1} · ${sample.limit.label}',
@@ -129,6 +137,7 @@ class _PowerSheetState extends State<PowerSheet> {
             OutlinedButton(
               onPressed: () => setState(() {
                 budget = .65;
+                sound.play(Cue.reset);
                 cooling = .5;
                 tick = widget.initial;
                 study = calculate();

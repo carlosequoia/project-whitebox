@@ -5,6 +5,7 @@ import 'package:flame/game.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../audio/sound.dart';
 import '../camera.dart';
 import '../meshes.dart';
 import 'materials.dart';
@@ -83,12 +84,20 @@ class ComparisonGame extends Game {
 
   void compare(bool useShader, {bool refine = false}) {
     if (error != null && useShader) return;
+    sound.play(Cue.toggle);
     prototype = useShader;
     refined = useShader && refine;
     _restartSample();
   }
 
   void show(PackagePose target) {
+    if (target != pose) {
+      sound.play(switch (target) {
+        PackagePose.package => Cue.lock,
+        PackagePose.layers => Cue.expand,
+        PackagePose.underside => Cue.relay,
+      });
+    }
     pose = target;
     _pitch = orbit.pitch;
     _zoom = orbit.zoom;
@@ -100,6 +109,7 @@ class ComparisonGame extends Game {
   }
 
   void reset() {
+    if (pose == PackagePose.package) sound.play(Cue.reset);
     orbit.reset();
     light = .63;
     spinning = !_fixedPose;
@@ -119,6 +129,9 @@ class ComparisonGame extends Game {
     _move = 0;
     final old = orbit.zoom;
     orbit.zoom = (old * factor).clamp(.62, 2.65);
+    if ((orbit.zoom - old).abs() > .01) {
+      sound.play(Cue.focus, automatic: true, strength: .55);
+    }
     if (pan) {
       orbit.panX = (orbit.panX * orbit.zoom / old + dx).clamp(
         -size.x * .7,
@@ -151,6 +164,7 @@ class ComparisonGame extends Game {
             _dieLift,
           )
         : _baseline.pick(point.dx, point.dy);
+    if (selection != null) sound.play(Cue.select);
     changed.value++;
   }
 

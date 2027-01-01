@@ -203,6 +203,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
           SizedBox(
             width: 106,
             child: InkWell(
+              enableFeedback: false,
               onTap: () =>
                   game.edit(() => lab.pinned = lab.pinned == row ? null : row),
               child: Align(

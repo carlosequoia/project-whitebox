@@ -33,6 +33,7 @@ class SpecsSheet extends StatelessWidget {
             style: copyStyle,
           ),
           ExpansionTile(
+            enableFeedback: false,
             tilePadding: EdgeInsets.zero,
             expandedCrossAxisAlignment: CrossAxisAlignment.start,
             title: const Text('Sources'),

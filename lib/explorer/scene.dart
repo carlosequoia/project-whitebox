@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flame/game.dart';
 
 import 'camera.dart';
+import '../audio/sound.dart';
 import 'core_trace.dart';
 import 'data.dart';
 import 'labels.dart';
@@ -192,7 +193,7 @@ class ExplorerScene extends Game with GameLifecycle {
     }
     for (final part in [packageParts.first, dies[die], ccdParts[site]]) {
       _focus(part);
-      enter();
+      _descend();
     }
   }
 
@@ -204,9 +205,10 @@ class ExplorerScene extends Game with GameLifecycle {
     while (level != Level.core) {
       final anchor = partsFor(level).firstWhere((p) => p.inside != null);
       _focus(anchor);
-      enter();
+      _descend();
     }
     trace = CoreTrace(load: load);
+    sound.play(Cue.fetch);
     spinning = false;
     _markTrace();
   }
@@ -219,12 +221,39 @@ class ExplorerScene extends Game with GameLifecycle {
 
   void seekTrace(int step) {
     trace!.seek(step);
+    _traceCue();
     _markTrace();
   }
 
   void playTrace() {
     trace!.toggle();
+    if (trace!.playing) _traceCue();
     _markTrace();
+  }
+
+  void _traceCue() {
+    final route = trace!;
+    const add = [
+      Cue.fetch,
+      Cue.decode,
+      Cue.execute,
+      Cue.execute,
+      Cue.writeback,
+      Cue.retire,
+    ];
+    const load = [
+      Cue.fetch,
+      Cue.decode,
+      Cue.execute,
+      Cue.execute,
+      Cue.fetch,
+      Cue.miss,
+      Cue.l2,
+      Cue.fabric,
+      Cue.writeback,
+      Cue.retire,
+    ];
+    sound.play((route.load ? load : add)[route.index], automatic: true);
   }
 
   void _setLayers(bool visible) {
@@ -238,6 +267,7 @@ class ExplorerScene extends Game with GameLifecycle {
     _endFlight();
     _overview = null;
     _setLayers(!expanded);
+    sound.play(expanded ? Cue.expand : Cue.lock);
     _focus(null);
     spinning = false;
     final package = level == Level.package;
@@ -251,6 +281,7 @@ class ExplorerScene extends Game with GameLifecycle {
 
   void showFlow(bool visible) {
     if (visible == (flow != null)) return;
+    sound.play(visible ? Cue.open : Cue.close);
     if (visible) {
       // The cache-miss board has its own camera. Leave the model bookmark
       // intact even when Reset View is used on that board.
@@ -300,6 +331,7 @@ class ExplorerScene extends Game with GameLifecycle {
 
   void togglePlay() {
     flow!.toggle();
+    if (flow!.playing) _stageCue();
     if (flow!.playing) _followStep();
     changed.value++;
   }
@@ -308,11 +340,28 @@ class ExplorerScene extends Game with GameLifecycle {
 
   void selectStep(int index) {
     flow!.seek(index);
+    _stageCue();
     _followStep();
     changed.value++;
   }
 
+  void _stageCue() {
+    const stages = [
+      Cue.ram,
+      Cue.fabric,
+      Cue.fabric,
+      Cue.l3,
+      Cue.l2,
+      Cue.l1,
+      Cue.decode,
+      Cue.execute,
+      Cue.writeback,
+    ];
+    sound.play(stages[flow!.step], automatic: true);
+  }
+
   void changeSpeed() {
+    sound.play(Cue.toggle);
     final trace = flow!;
     trace.speed = trace.speed == 2 ? .5 : trace.speed * 2;
     changed.value++;
@@ -367,6 +416,7 @@ class ExplorerScene extends Game with GameLifecycle {
   }
 
   void select(Part part, {int? index}) {
+    sound.play(part == packageParts.last ? Cue.relay : Cue.select);
     _endFlight();
     if (expanded && level == Level.package && dies.contains(part)) {
       _parents.add((anchor: part, view: _View(this)));
@@ -405,6 +455,16 @@ class ExplorerScene extends Game with GameLifecycle {
   }
 
   void enter() {
+    if (selected?.inside == null) return;
+    sound.play(switch (selected!.inside) {
+      Level.dies => Cue.lift,
+      Level.core => Cue.core,
+      _ => Cue.ccd,
+    });
+    _descend();
+  }
+
+  void _descend() {
     final part = selected;
     if (part == null || part.inside == null) return;
     _parents.add((anchor: part, view: _overview ?? _View(this)));
@@ -413,6 +473,9 @@ class ExplorerScene extends Game with GameLifecycle {
   }
 
   void back() {
+    if (flow == null && (_overview != null || trace != null)) {
+      sound.play(Cue.close);
+    }
     if (trace != null) {
       trace = null;
       _markTrace();
@@ -457,6 +520,7 @@ class ExplorerScene extends Game with GameLifecycle {
   }
 
   void _returnTo(int index, {bool assemble = false}) {
+    sound.play(index == 0 ? Cue.lock : Cue.close);
     final parent = _parents[index];
     trail.removeRange(index, trail.length);
     _parents.removeRange(index, _parents.length);
@@ -498,6 +562,7 @@ class ExplorerScene extends Game with GameLifecycle {
   Color backgroundColor() => const Color(0xffffffff);
 
   void reset() {
+    if (flow == null) sound.play(Cue.reset);
     _endFlight();
     if (expanded) _setLayers(false);
     _resetPose(null);
@@ -544,6 +609,9 @@ class ExplorerScene extends Game with GameLifecycle {
     spinning = false;
     final previousZoom = orbit.zoom;
     orbit.zoom = (previousZoom * factor).clamp(.65, 2.8);
+    if ((orbit.zoom - previousZoom).abs() > .01) {
+      sound.play(Cue.focus, automatic: true, strength: .55);
+    }
     if (pan) {
       _fitBoard = false;
       // Keep the point at the center of the view fixed as magnification
@@ -583,11 +651,15 @@ class ExplorerScene extends Game with GameLifecycle {
       if (_flight != null) _illuminate(_flight!.previous);
     }
     if (flow?.tick(dt) ?? false) {
+      _stageCue();
       _followStep();
       changed.value++;
     }
     if (touches > 0) return;
-    if (!inFlight && (trace?.tick(dt) ?? false)) _markTrace();
+    if (!inFlight && (trace?.tick(dt) ?? false)) {
+      _traceCue();
+      _markTrace();
+    }
     if (!reducedMotion) _time += dt;
     // Ease the decorative lift away during inspection. Otherwise the lid
     // can repeatedly cross a label cutoff while the camera is stationary.

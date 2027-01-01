@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import 'camera.dart';
+import '../audio/sound.dart';
 import 'data.dart';
 import 'game_lifecycle.dart';
 import 'instruction_lab.dart';
@@ -18,7 +19,7 @@ import 'workload.dart';
 /// animation phases carry no timing information about physical pipeline stages.
 class InstructionGame extends Game with GameLifecycle {
   InstructionGame(List<Instruction> code) : lab = InstructionLab(code) {
-    resetView();
+    _pose();
   }
   final InstructionLab lab;
   final orbit = OrbitCamera();
@@ -44,6 +45,11 @@ class InstructionGame extends Game with GameLifecycle {
   }
 
   void resetView() {
+    sound.play(Cue.reset);
+    _pose();
+  }
+
+  void _pose() {
     orbit
       ..reset()
       ..pitch = 1.24
@@ -54,6 +60,9 @@ class InstructionGame extends Game with GameLifecycle {
   void move(double dx, double dy, double factor, bool pan) {
     final old = orbit.zoom;
     orbit.zoom = (old * factor).clamp(.7, 3.4);
+    if ((orbit.zoom - old).abs() > .01) {
+      sound.play(Cue.focus, automatic: true, strength: .55);
+    }
     if (pan) {
       orbit.panX = (orbit.panX * orbit.zoom / old + dx).clamp(
         -size.x * .52,
@@ -70,7 +79,10 @@ class InstructionGame extends Game with GameLifecycle {
   }
 
   void edit(void Function() action) {
+    final previous = lab.tick;
+    final wasPlaying = lab.playing;
     action();
+    if (previous != lab.tick || (!wasPlaying && lab.playing)) _sonify();
     changed.value++;
   }
 
@@ -86,6 +98,7 @@ class InstructionGame extends Game with GameLifecycle {
         final op = lab.plan.ops[row];
         lab.pinned = row;
         lab.seek(block == 10 ? op.start + 1 : op.start);
+        _sonify();
         changed.value++;
         return;
       }
@@ -100,8 +113,26 @@ class InstructionGame extends Game with GameLifecycle {
 
   @override
   void update(double dt) {
-    if (touches == 0 && lab.advance(dt)) changed.value++;
+    if (touches == 0 && lab.advance(dt)) {
+      _sonify();
+      changed.value++;
+    }
     mesh.signalTime = lab.position;
+  }
+
+  void _sonify() {
+    final row = lab.plan.issued[lab.tick];
+    if (lab.ended) {
+      sound.play(Cue.retire, automatic: true);
+    } else if (row >= 0) {
+      sound.play(switch (lab.code[row]) {
+        Instruction.l1 => Cue.l1,
+        Instruction.l2 => Cue.l2,
+        Instruction.l3 => Cue.l3,
+        Instruction.ram => Cue.ram,
+        _ => Cue.execute,
+      }, automatic: true);
+    }
   }
 
   @override

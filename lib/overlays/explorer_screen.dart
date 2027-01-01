@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/data.dart';
+import '../audio/sound.dart';
 import '../explorer/learning.dart';
 import '../explorer/scene.dart';
 import '../explorer/workload.dart';
@@ -15,6 +16,7 @@ import 'smt_screen.dart';
 import 'specs_sheet.dart';
 import 'workload_screen.dart';
 import 'cpu_theme.dart';
+import 'sound_sheet.dart';
 
 class ExplorerScreen extends StatefulWidget {
   const ExplorerScreen({
@@ -104,6 +106,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
             max: 3.141593,
             value: scene.light,
             onChanged: scene.aimLight,
+            onChangeEnd: (_) => sound.play(Cue.select),
             semanticFormatterCallback: (value) =>
                 '${(value * 180 / 3.141593).round()} degrees',
           ),
@@ -163,6 +166,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                     if (i > start)
                       const Icon(Icons.chevron_right, size: 16, color: ink),
                     InkWell(
+                      enableFeedback: false,
                       borderRadius: corners,
                       onTap: () => scene.goTo(i),
                       child: Container(
@@ -303,6 +307,9 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     onPressed: () => setState(() => _lighting = true),
   );
 
+  Widget _soundButton() =>
+      SoundButton(() => _openSheet<void>(const SoundSheet()));
+
   Widget _header() => Padding(
     padding: const EdgeInsets.symmetric(horizontal: 12),
     child: Column(
@@ -357,6 +364,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   ),
                 ),
               ),
+              _soundButton(),
               if (widget.refined && scene.flow == null && !_lighting)
                 _lightButton()
               else
@@ -417,6 +425,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 )
               else
                 Expanded(child: _breadcrumbs()),
+              if (_short && !_inside && !scene.expanded) _soundButton(),
               if (_short && widget.refined && scene.flow == null && !_lighting)
                 _lightButton(),
               if (widget.refined && scene.flow == null && scene.trace == null)

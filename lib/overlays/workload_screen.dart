@@ -8,6 +8,7 @@ import 'power_sheet.dart';
 import 'instruction_screen.dart';
 import 'workload_sheets.dart';
 import 'cpu_theme.dart';
+import '../audio/sound.dart';
 
 class WorkloadScreen extends StatefulWidget {
   const WorkloadScreen({
@@ -524,6 +525,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
             icon: const Icon(Icons.memory),
             onSelected: (site) {
               game.selected = site;
+              sound.play(Cue.select);
               game.revision.value++;
             },
             itemBuilder: (_) => [

@@ -5,6 +5,7 @@ plugins {
 }
 
 android {
+    androidResources { noCompress += "wav" }
     namespace = "com.example.game1_betabuild"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion

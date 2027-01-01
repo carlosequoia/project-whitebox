@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import 'game_lifecycle.dart';
+import '../audio/sound.dart';
 import 'palette.dart';
 import 'simulation.dart';
 
@@ -18,6 +19,7 @@ class SimulationGame extends Game with GameLifecycle {
   final revision = ValueNotifier(0);
 
   void configure({Source? source, int? input, bool? prediction}) {
+    sound.play(Cue.toggle);
     run = CpuSimulation(
       source: source ?? run.source,
       input: input ?? run.input,
@@ -29,11 +31,14 @@ class SimulationGame extends Game with GameLifecycle {
 
   void toggle() {
     run.toggle();
+    if (run.playing) _sonify();
     revision.value++;
   }
 
   void seek(double value) {
+    final previous = run.index;
     run.seek(value);
+    if (previous != run.index) _sonify();
     revision.value++;
   }
 
@@ -44,7 +49,46 @@ class SimulationGame extends Game with GameLifecycle {
 
   @override
   void update(double dt) {
-    if (run.update(dt)) revision.value++;
+    if (run.update(dt)) {
+      _sonify();
+      revision.value++;
+    }
+  }
+
+  void _sonify() {
+    final frame = run.frame;
+    final previous = run.index == 0 ? null : run.cycles[run.index - 1];
+    Cue cue;
+    if (frame.branchTaken != null && previous?.branchTaken == null) {
+      cue = run.mispredicted ? Cue.flush : Cue.predict;
+    } else if (frame.transfers.isNotEmpty) {
+      // The selected load runs on Core A. Its request takes precedence
+      // over the other core's concurrent cold read and return traffic.
+      // The simulator emits Core B's background transfer first.
+      final packet = frame.transfers.last;
+      cue = switch (packet.kind) {
+        Packet.invalidate => Cue.invalidate,
+        Packet.ack => Cue.ack,
+        Packet.data => Cue.fabric,
+        Packet.request => switch (packet.to) {
+          Unit.l1a => run.source == Source.l1 ? Cue.l1 : Cue.miss,
+          Unit.l2a => run.source == Source.l2 ? Cue.l2 : Cue.miss,
+          Unit.l3a => run.source == Source.l3 ? Cue.l3 : Cue.miss,
+          Unit.l1b || Unit.l2b || Unit.l3b => Cue.miss,
+          Unit.ram => Cue.ram,
+          _ => Cue.fabric,
+        },
+      };
+    } else if (frame.retired.length > (previous?.retired.length ?? 0)) {
+      cue = Cue.retire;
+    } else {
+      cue = switch (frame.states.first) {
+        StateAtCycle.fetch => Cue.fetch,
+        StateAtCycle.decode => Cue.decode,
+        _ => Cue.execute,
+      };
+    }
+    sound.play(cue, automatic: true);
   }
 
   static const width = 360.0, height = 404.0;

@@ -37,6 +37,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   flame: ^1.38.2
   vector_math: ^2.4.4
+  web: ^1.1.1
 
 dev_dependencies:
   flutter_test:
@@ -60,6 +61,7 @@ flutter:
   # the material Icons class.
   uses-material-design: true
   assets:
+    - assets/sounds/
     - assets/fonts/OFL.txt
     - assets/prototype/ryzen.glb
   shaders:

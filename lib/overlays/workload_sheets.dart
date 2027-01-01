@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../explorer/data.dart';
 import '../explorer/workload.dart';
 import 'cpu_theme.dart';
+import '../audio/sound.dart';
 
 const _heading = TextStyle(
   fontWeight: FontWeight.bold,
@@ -266,7 +267,16 @@ class _EditorState extends State<InstructionEditor> {
               style: keyStyle(raised: false, inset: 7),
               onPressed: code.length == 8
                   ? null
-                  : () => setState(() => code.add(op)),
+                  : () {
+                      setState(() => code.add(op));
+                      sound.play(switch (op) {
+                        Instruction.l1 => Cue.l1,
+                        Instruction.l2 => Cue.l2,
+                        Instruction.l3 => Cue.l3,
+                        Instruction.ram => Cue.ram,
+                        _ => Cue.execute,
+                      });
+                    },
               child: KeyLabel(op.label, icon: Icons.add),
             ),
         ],

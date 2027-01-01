@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 
 import 'camera.dart';
+import '../audio/sound.dart';
 import 'data.dart';
 import 'game_lifecycle.dart';
 import 'heat_trace.dart';
@@ -18,7 +19,7 @@ enum WorkloadView { activity, cache, thermal }
 /// perspective plane on top of the existing silicon mesh.
 class WorkloadGame extends Game with GameLifecycle {
   WorkloadGame({this.live = false}) {
-    resetView();
+    _pose();
     // Keep routing clear of the die footprints. These marks sit on the
     // substrate, below the interactive plane.
     for (final sign in [-1, 1]) {
@@ -73,11 +74,14 @@ class WorkloadGame extends Game with GameLifecycle {
 
   void toggle() {
     clock.toggle();
+    if (clock.playing) _sonify();
     revision.value++;
   }
 
   void seek(int tick) {
+    final previous = clock.index;
     clock.seek(tick);
+    if (previous != clock.index) _sonify();
     revision.value++;
   }
 
@@ -87,6 +91,7 @@ class WorkloadGame extends Game with GameLifecycle {
   }
 
   void toggleView(WorkloadView mode) {
+    sound.play(Cue.toggle);
     view = view == mode ? WorkloadView.activity : mode;
     revision.value++;
   }
@@ -98,6 +103,11 @@ class WorkloadGame extends Game with GameLifecycle {
   }
 
   void resetView() {
+    sound.play(Cue.reset);
+    _pose();
+  }
+
+  void _pose() {
     orbit
       ..reset()
       ..pitch = 1.19
@@ -108,6 +118,9 @@ class WorkloadGame extends Game with GameLifecycle {
   void move(double dx, double dy, double scale, bool pan) {
     final previous = orbit.zoom;
     orbit.zoom = (orbit.zoom * scale).clamp(.75, 3.5);
+    if ((orbit.zoom - previous).abs() > .01) {
+      sound.play(Cue.focus, automatic: true, strength: .55);
+    }
     if (pan) {
       final ratio = orbit.zoom / previous;
       orbit.panX = (orbit.panX * ratio + dx).clamp(-size.x * .45, size.x * .45);
@@ -135,12 +148,56 @@ class WorkloadGame extends Game with GameLifecycle {
       }
     }
     selected = selected == picked ? null : picked;
+    sound.play(selected == null ? Cue.close : Cue.select);
     revision.value++;
   }
 
   @override
   void update(double dt) {
-    if (clock.advance(dt)) revision.value++;
+    if (clock.advance(dt)) {
+      _sonify();
+      revision.value++;
+    }
+  }
+
+  void _sonify() {
+    if (clock.ended) {
+      sound.play(Cue.retire, automatic: true);
+      return;
+    }
+    final frame = clock.frame;
+    if (thermal && sound.audible(Channel.ambient)) {
+      var peak = 0.0;
+      for (var i = 0; i < 12; i++) {
+        peak = max(peak, heatTrace.at(clock.index, i));
+      }
+      if (peak > .1) sound.play(Cue.heat, automatic: true, strength: peak);
+    } else if (frame.reads + frame.returns > 0) {
+      sound.play(
+        Cue.fabric,
+        automatic: true,
+        strength: .42 + .5 * ((frame.reads + frame.returns) / 24).clamp(0, 1),
+      );
+    } else if (frame.io > 0) {
+      sound.play(Cue.ram, automatic: true, strength: .52);
+    } else if (view == WorkloadView.cache) {
+      final cue = switch (frame.cacheLevel) {
+        1 => Cue.l1,
+        2 => Cue.l2,
+        3 => Cue.l3,
+        _ => null,
+      };
+      if (cue != null) sound.play(cue, automatic: true);
+    } else if (frame.active > 0) {
+      sound.play(
+        Cue.execute,
+        automatic: true,
+        strength: .28 + .55 * frame.active / 12,
+      );
+      if (sound.audible(Channel.ambient) && clock.index.isEven) {
+        sound.play(Cue.pulse, strength: frame.active / 12);
+      }
+    }
   }
 
   static const active = mint, waiting = lavender, idle = panel;

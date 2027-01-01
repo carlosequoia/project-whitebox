@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../explorer/smt.dart';
 import 'pause_on_leave.dart';
 import 'cpu_theme.dart';
+import '../audio/sound.dart';
 
 const _body = TextStyle(color: ink, fontFamily: mono, height: 1.4);
 
@@ -30,10 +31,24 @@ class _SmtScreenState extends State<SmtScreen>
       0,
       run.steps.length - 1,
     );
+    if (clock.isCompleted) {
+      sound.play(Cue.retire, automatic: true);
+    } else if (next != step) {
+      _sonify(next);
+    }
     if (next != step || clock.isCompleted) setState(() => step = next);
   }
 
+  void _sonify(int index) {
+    final frame = run.steps[index];
+    sound.play(
+      frame.a.waiting || frame.b.waiting ? Cue.wait : Cue.execute,
+      automatic: true,
+    );
+  }
+
   void _seek(int index) {
+    if (step != index) _sonify(index);
     clock.stop();
     setState(() => step = index);
   }
@@ -41,6 +56,7 @@ class _SmtScreenState extends State<SmtScreen>
   void _toggle() {
     if (clock.isAnimating) return _seek(step);
     if (step == run.steps.length - 1) step = 0;
+    _sonify(step);
     clock.duration = Duration(milliseconds: run.steps.length * 950);
     clock.forward(from: step / run.steps.length);
     setState(() {});
@@ -84,6 +100,7 @@ class _SmtScreenState extends State<SmtScreen>
     button: true,
     selected: step == i,
     child: InkWell(
+      enableFeedback: false,
       onTap: () => _seek(i),
       child: Container(
         height: 36,
@@ -204,6 +221,7 @@ class _SmtScreenState extends State<SmtScreen>
     final baseline = runs.first.steps.length;
     final steps = option.steps.length;
     return InkWell(
+      enableFeedback: false,
       onTap: () {
         placement = option.placement;
         _seek(0);

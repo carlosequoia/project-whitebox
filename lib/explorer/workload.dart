@@ -84,6 +84,8 @@ class CoreTick extends ThreadTick {
 }
 
 class WorkloadFrame {
+  // Deepest cache touched on this tick, before the visual history is added.
+  int cacheLevel = 0;
   final runningByDie = [0, 0];
   int waitingThreads = 0;
   int get runningThreads => runningByDie[0] + runningByDie[1];
@@ -172,6 +174,16 @@ class WorkloadRun {
       final frame = frames[i];
       for (int c = 0; c < frame.cores.length; c++) {
         final state = frame.cores[c];
+        frame.cacheLevel = max(
+          frame.cacheLevel,
+          state.l3 > 0
+              ? 3
+              : state.l2 > 0
+              ? 2
+              : state.l1 > 0
+              ? 1
+              : 0,
+        );
         for (int j = i; j < tail.length; j++) {
           final previous = tail[j][c];
           state.l1 += previous.$1;

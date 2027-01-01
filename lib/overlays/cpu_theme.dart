@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../explorer/palette.dart';
+import '../audio/press.dart';
+import '../audio/sound.dart';
 
 export '../explorer/palette.dart';
 
@@ -85,7 +87,8 @@ ButtonStyle keyStyle({
   shape: const WidgetStatePropertyAll(RoundedRectangleBorder()),
   side: const WidgetStatePropertyAll(BorderSide.none),
   animationDuration: Duration.zero,
-  splashFactory: NoSplash.splashFactory,
+  enableFeedback: false,
+  splashFactory: const PressFeedback(),
   backgroundBuilder: (context, states, child) {
     final disabled = states.contains(WidgetState.disabled);
     final focus = states.contains(WidgetState.focused);
@@ -177,7 +180,7 @@ ThemeData _theme() {
     fontFamily: mono,
     scaffoldBackgroundColor: panel,
     canvasColor: panel,
-    splashFactory: NoSplash.splashFactory,
+    splashFactory: const PressFeedback(),
     visualDensity: VisualDensity.standard,
   );
   return base.copyWith(
@@ -238,6 +241,7 @@ ThemeData _theme() {
     ),
     dividerTheme: const DividerThemeData(color: ink, thickness: 1, space: 1),
     listTileTheme: const ListTileThemeData(
+      enableFeedback: false,
       textColor: ink,
       iconColor: ink,
       selectedColor: ink,
@@ -271,6 +275,7 @@ ThemeData _theme() {
       dragHandleSize: Size(38, 4),
     ),
     popupMenuTheme: const PopupMenuThemeData(
+      enableFeedback: false,
       shape: _shape,
       color: panel,
       elevation: 0,
@@ -412,6 +417,7 @@ class StepCell extends StatelessWidget {
     button: true,
     label: label,
     child: InkWell(
+      enableFeedback: false,
       borderRadius: corners,
       onTap: onTap,
       child: Container(
@@ -522,12 +528,26 @@ class PackageMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
     dimension: size,
-    child: const CustomPaint(painter: _MarkPainter()),
+    child: ListenableBuilder(
+      listenable: sound,
+      builder: (context, _) {
+        final remaining = sound.startupRemaining;
+        if (remaining == 0 || MediaQuery.disableAnimationsOf(context)) {
+          return const CustomPaint(painter: _MarkPainter());
+        }
+        return TweenAnimationBuilder<double>(
+          tween: Tween(begin: 1 - remaining / 1500, end: 1),
+          duration: Duration(milliseconds: remaining),
+          builder: (_, value, _) => CustomPaint(painter: _MarkPainter(value)),
+        );
+      },
+    ),
   );
 }
 
 class _MarkPainter extends CustomPainter {
-  const _MarkPainter();
+  const _MarkPainter([this.progress = 1]);
+  final double progress;
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
@@ -551,16 +571,23 @@ class _MarkPainter extends CustomPainter {
         ..style = PaintingStyle.stroke,
     );
     paint.style = PaintingStyle.fill;
+    var index = 0;
     for (final die in const [
       Rect.fromLTWH(9, 9, 6, 6),
       Rect.fromLTWH(17, 9, 6, 6),
       Rect.fromLTWH(9, 17, 14, 6),
     ]) {
+      if (progress < 1) {
+        final phase = (progress - index * .11).clamp(0.0, .48) / .48;
+        paint.color = Color.lerp(ink, butter, 1 - (phase * 2 - 1).abs())!;
+      }
       canvas.drawRect(die, paint);
+      index++;
     }
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(_MarkPainter oldDelegate) => false;
+  bool shouldRepaint(_MarkPainter oldDelegate) =>
+      progress != oldDelegate.progress;
 }

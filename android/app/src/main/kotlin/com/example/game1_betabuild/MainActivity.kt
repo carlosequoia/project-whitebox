@@ -7,10 +7,14 @@ import io.flutter.plugin.common.StandardMethodCodec
 
 class MainActivity : FlutterActivity() {
     private var learning: MethodChannel? = null
+    private var audio: ExplorerSound? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // Flutter's default click would duplicate the app cue and bypass mute.
+        window.decorView.isSoundEffectsEnabled = false
         val context = applicationContext
+        audio = ExplorerSound(context, flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
         // Serialize reads and writes off the UI thread. A failed disk commit
         // must reach Flutter so the learner can retry saving.
@@ -42,6 +46,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         learning?.setMethodCallHandler(null)
         learning = null
+        audio?.detach()
+        audio = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

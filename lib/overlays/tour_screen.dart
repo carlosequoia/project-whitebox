@@ -8,6 +8,7 @@ import '../explorer/scene.dart';
 import 'orbit_viewport.dart';
 import 'pause_on_leave.dart';
 import 'cpu_theme.dart';
+import '../audio/sound.dart';
 
 const _stops = [
   (
@@ -64,6 +65,7 @@ class _TourState extends State<TourScreen> with PauseOnLeave<TourScreen> {
   void _visit(int next) {
     if (next == _stops.length) {
       widget.learning.toured = true;
+      sound.play(Cue.complete);
       widget.learning.checkpoint = 0;
       widget.learning.save();
       Navigator.pop(context);

@@ -162,6 +162,7 @@ class ComparisonGame extends Game {
             _baseline.lidLift,
             _baseline.boardLift,
             _dieLift,
+            refined: refined,
           )
         : _baseline.pick(point.dx, point.dy);
     if (selection != null) sound.play(Cue.select);

@@ -1,16 +1,86 @@
 import 'package:flame/game.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:game1_betabuild/explorer/simulation.dart';
 import 'package:game1_betabuild/explorer/simulation_game.dart';
 import 'package:game1_betabuild/explorer/workload.dart';
 import 'package:game1_betabuild/main.dart';
 import 'package:game1_betabuild/overlays/comparison_screen.dart';
+import 'package:game1_betabuild/overlays/cpu_theme.dart';
+import 'package:game1_betabuild/overlays/experiments_sheet.dart';
 import 'package:game1_betabuild/overlays/explorer_screen.dart';
 import 'package:game1_betabuild/overlays/instruction_screen.dart';
+import 'package:game1_betabuild/overlays/policy_lab.dart';
 import 'package:game1_betabuild/overlays/simulation_screen.dart';
+import 'package:game1_betabuild/overlays/smt_screen.dart';
 import 'package:game1_betabuild/overlays/workload_sheets.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  for (final lab in ['SMT', 'Branches', 'Cache', 'Experiments']) {
+    testWidgets('$lab timeline keeps all steps tappable on a narrow phone', (
+      tester,
+    ) async {
+      final view = tester.view;
+      view.devicePixelRatio = 3;
+      view.physicalSize = const Size(960, 1440);
+      addTearDown(view.resetDevicePixelRatio);
+      addTearDown(view.resetPhysicalSize);
+      final game = SimulationGame();
+      addTearDown(game.onDispose);
+      final page = switch (lab) {
+        'SMT' => const SmtScreen(),
+        'Experiments' => Scaffold(body: ExperimentsSheet(game: game)),
+        _ => const PolicyLab(Source.ram),
+      };
+      await tester.pumpWidget(MaterialApp(theme: cpuTheme, home: page));
+      if (lab == 'SMT') {
+        await tester.tap(find.text('Competing'));
+        await tester.pump();
+      }
+      if (lab == 'Cache') {
+        await tester.tap(find.text('Cache'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 550));
+        await tester.pump();
+      }
+      final cells = lab == 'SMT'
+          ? find.byWidgetPredicate(
+              (w) =>
+                  w is Semantics &&
+                  (w.properties.label?.startsWith('Thread ') ?? false),
+            )
+          : find.byType(StepCell);
+      expect(cells, findsWidgets);
+      for (final size in [
+        const Size(320, 480),
+        const Size(360, 640),
+        const Size(390, 820),
+      ]) {
+        view.physicalSize = size * view.devicePixelRatio;
+        await tester.pump();
+        for (final cell in tester.renderObjectList<RenderBox>(cells)) {
+          expect(
+            cell.size.shortestSide,
+            greaterThanOrEqualTo(48),
+            reason: '$lab at $size',
+          );
+        }
+      }
+      final target = cells.last;
+      await tester.ensureVisible(target);
+      await tester.pump();
+      await tester.tap(target);
+      await tester.pump();
+      if (lab == 'SMT') {
+        expect(find.text('Step 12/12'), findsOneWidget);
+      } else {
+        expect(tester.widget<StepCell>(target).current, isTrue);
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
   testWidgets('compact tools remain usable at double text size', (
     tester,
   ) async {

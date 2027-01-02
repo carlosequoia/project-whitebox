@@ -17,6 +17,54 @@ class SimulationScreen extends StatefulWidget {
 class _SimulationScreenState extends State<SimulationScreen> {
   late final game = SimulationGame()..seek(widget.initialCycle.toDouble());
 
+  String _unit(Unit unit) => switch (unit) {
+    Unit.coreA => 'Core A',
+    Unit.coreB => 'Core B',
+    Unit.l1a => 'L1 A',
+    Unit.l2a => 'L2 A',
+    Unit.l3a => 'L3 A',
+    Unit.l1b => 'L1 B',
+    Unit.l2b => 'L2 B',
+    Unit.l3b => 'L3 B',
+    Unit.ram => 'RAM',
+    Unit.fabric => 'fabric',
+  };
+
+  // Read the same snapshot that the Canvas displays. Only the semantics
+  // wrapper changes on a new cycle, so the Flame view stays mounted.
+  String _describe(CpuSimulation run) {
+    final frame = run.frame;
+    String core(String name, LineState state, List<int?> cache) =>
+        'Core $name ${state.name}, '
+        'L1 ${cache[0] ?? "empty"}, L2 ${cache[1] ?? "empty"}, L3 ${cache[2] ?? "empty"}.';
+    final summary = StringBuffer('Cycle ${run.index}. RAM ${frame.memory}. ')
+      ..write(core('A', frame.first, frame.aCache))
+      ..write(' ')
+      ..write(core('B', frame.second, frame.bCache));
+    for (final transfer in frame.transfers) {
+      final action = switch (transfer.kind) {
+        Packet.request => 'Read',
+        Packet.data => 'Data',
+        Packet.invalidate => 'Invalidate',
+        Packet.ack => 'Acknowledgement',
+      };
+      summary.write(
+        ' $action from ${_unit(transfer.from)} to ${_unit(transfer.to)}.',
+      );
+    }
+    for (final op in Op.values) {
+      final state = frame.states[op.index];
+      if (state == StateAtCycle.idle) continue;
+      final label = switch (op) {
+        Op.add => 'ADD R2',
+        Op.fall => 'ADD R4',
+        _ => op.code.split(' ').first,
+      };
+      summary.write(' $label ${state.name}.');
+    }
+    return summary.toString();
+  }
+
   void _experiments() {
     if (game.run.playing) game.toggle();
     showModalBottomSheet<void>(
@@ -322,11 +370,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
                 valueListenable: game.revision,
                 child: AspectRatio(
                   aspectRatio: SimulationGame.width / SimulationGame.height,
-                  child: Semantics(
-                    label: 'Cache transfers and instruction states for Core A',
-                    image: true,
-                    child: GameWidget(game: game),
-                  ),
+                  child: GameWidget(game: game),
                 ),
                 builder: (_, _, diagram) => Column(
                   children: [
@@ -351,7 +395,14 @@ class _SimulationScreenState extends State<SimulationScreen> {
                                     height: available < minimum
                                         ? minimum
                                         : available,
-                                    child: Center(child: diagram),
+                                    child: Center(
+                                      child: Semantics(
+                                        label: 'Cache transfers and instruction states for Core A',
+                                        value: _describe(game.run),
+                                        image: true,
+                                        child: diagram,
+                                      ),
+                                    ),
                                   ),
                                 ),
                               );

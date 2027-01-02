@@ -149,22 +149,36 @@ class PackageModel {
   static double _inverse(double x) =>
       (x < 0 ? -1.0 : 1.0) / math.max(x.abs(), .000001);
 
+  // Match the schematic land grid in assets/prototype/package.frag.
+  // Use the mid-point of the shader's antialiased edge for picking.
+  static const _pitch = .10;
+  static const contactAnchor = 15 * _pitch;
+  static bool _onLand(double x, double z) {
+    final u = x.abs() / _pitch, v = z.abs() / _pitch;
+    final i = u.round(), j = v.round();
+    if (i > 21 || j > 21 || (i < 6 && j < 5)) return false;
+    final du = u - i, dv = v - j;
+    return du * du + dv * dv <= .37 * .37;
+  }
+
   String? hit(
     OrbitCamera orbit,
     double u,
     double v,
     double lid,
     double board,
-    double die,
-  ) {
+    double die, {
+    bool refined = false,
+  }) {
     final c = math.cos(orbit.yaw), s = math.sin(orbit.yaw);
     final up = math.sin(orbit.pitch), f = math.cos(orbit.pitch);
     final x = s * f * OrbitCamera.distance;
     final y = up * OrbitCamera.distance;
     final z = c * f * OrbitCamera.distance;
-    final ix = _inverse(c * u + s * up * v - s * f);
-    final iy = _inverse(-f * v - up);
-    final iz = _inverse(-s * u + c * up * v - c * f);
+    final dx = c * u + s * up * v - s * f;
+    final dy = -f * v - up;
+    final dz = -s * u + c * up * v - c * f;
+    final ix = _inverse(dx), iy = _inverse(dy), iz = _inverse(dz);
     var best = double.infinity;
     PackageInstance? hit;
     final instances = _instances;
@@ -188,6 +202,13 @@ class PackageModel {
         best = distance;
         hit = part;
       }
+    }
+    if (refined && hit != null && hit.material == 1) {
+      final bottom = board + hit.center.y - hit.radius.y;
+      final underside = dy > 0 && (y + best * dy - bottom).abs() < .00001;
+      return underside && _onLand(x + best * dx, z + best * dz)
+          ? 'AM5 contact field'
+          : packageParts[1].name;
     }
     return switch (hit?.material) {
       0 => packageParts.first.name,

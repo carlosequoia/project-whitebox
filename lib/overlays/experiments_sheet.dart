@@ -230,18 +230,14 @@ class _ExperimentsSheetState extends State<ExperimentsSheet> {
               ],
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                for (int i = 0; i < trace.length; i++)
-                  Expanded(
-                    child: StepCell(
-                      '${trace[i].line}',
-                      label: 'Access ${i + 1}, line ${trace[i].line}',
-                      current: step == i,
-                      onTap: () => _access(i),
-                    ),
-                  ),
-              ],
+            StepTable(
+              steps: trace.length,
+              cell: (i, _) => StepCell(
+                '${trace[i].line}',
+                label: 'Access ${i + 1}, line ${trace[i].line}',
+                current: step == i,
+                onTap: () => _access(i),
+              ),
             ),
             const SizedBox(height: 8),
             for (int set = 0; set < 2; set++)

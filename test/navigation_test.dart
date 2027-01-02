@@ -9,6 +9,75 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets('inspecting a core shares sandbox edits in both directions', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    Future<void> frames() async {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 650));
+      await tester.pump();
+    }
+
+    Future<void> tap(String label) async {
+      final target = find.text(label);
+      await tester.ensureVisible(target);
+      await tester.pump();
+      await tester.tap(target);
+      await frames();
+    }
+
+    Future<void> back() async {
+      await tester.binding.handlePopRoute();
+      await frames();
+    }
+
+    await tester.pumpWidget(const MyApp());
+    await frames();
+    await tap('Workloads');
+    await tap('Sandbox');
+    await tap('Clear');
+    await tap('LD RAM');
+    await tap('Load sequence');
+    final map = tester
+        .state<GameWidgetState<WorkloadGame>>(
+          find.byType(GameWidget<WorkloadGame>),
+        )
+        .currentGame;
+    map.seek(3);
+    await tester.pump();
+    await tap('Inspect #1');
+    await tap('Trace');
+    await tap('Lab');
+    expect(find.text('Tick 1/8'), findsOneWidget);
+    await back();
+    await back();
+    await back();
+    expect(
+      map.clock.index,
+      3,
+      reason: 'Inspecting without edits keeps the sandbox at its current tick.',
+    );
+    await tap('Inspect #1');
+    await tap('Trace');
+    await tap('Lab');
+    await tap('Edit');
+    await tap('Clear');
+    await tap('ADD +1');
+    await tap('Load sequence');
+    await back();
+    await back();
+    await back();
+    expect(map.clock.run.code, [Instruction.add]);
+    expect(map.clock.index, 0);
+    await back();
+    await tap('Trace');
+    await tap('Lab');
+    expect(find.text('Tick 1/1'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('map shortcuts reject disabled sites and retain the selected CCD and parent zoom', () {
     final scene = ExplorerScene(refined: true)..onGameResize(Vector2(360, 410));
     addTearDown(scene.onDispose);

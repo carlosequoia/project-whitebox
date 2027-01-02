@@ -320,6 +320,60 @@ void main() {
       await loader.load();
     });
 
+    testWidgets(
+      'the model name stays legible beside all five compact controls',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(const MyApp());
+        await tester.pump();
+        final name = find.textContaining('9900X');
+        final text = tester.widget<Text>(name);
+        final box = tester.renderObject<RenderBox>(name);
+        final em =
+            box.localToGlobal(Offset(0, text.style!.fontSize!)) -
+            box.localToGlobal(Offset.zero);
+        expect(em.dy, greaterThanOrEqualTo(12));
+        expect(find.bySemanticsLabel('AMD Ryzen 9 9900X'), findsOneWidget);
+        for (final label in [
+          'Sound & feedback',
+          'Studio lighting',
+          'Choose a part',
+          'Layers',
+          'Reset View',
+        ]) {
+          expect(find.byTooltip(label).hitTestable(), findsOneWidget);
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+      semanticsEnabled: true,
+    );
+
+    testWidgets(
+      'compact package descriptions leave all three part controls visible',
+      (tester) async {
+        await tester.binding.setSurfaceSize(const Size(320, 480));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        await tester.pumpWidget(const MyApp());
+        await tester.pump();
+        for (final label in ['AM5 contacts', 'Substrate', 'Heat spreader']) {
+          final button = find.widgetWithText(TextButton, label);
+          await tester.tap(button);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 600));
+          expect(find.byTooltip('Close'), findsOneWidget);
+          final scroll = Scrollable.of(tester.element(button));
+          expect(scroll.position.maxScrollExtent, 0, reason: label);
+          expect(
+            tester.getSize(find.byType(GameWidget<ExplorerScene>)).height,
+            greaterThanOrEqualTo(150),
+            reason: label,
+          );
+        }
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+
     testWidgets('all six tour captions fit without scrolling at 320 × 480', (
       tester,
     ) async {

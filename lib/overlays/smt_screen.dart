@@ -23,8 +23,11 @@ class _SmtScreenState extends State<SmtScreen>
   ];
   ThreadRun get run => runs[placement.index];
   int step = 0;
-  late final AnimationController clock = AnimationController(vsync: this)
-    ..addListener(_advance);
+  // Explicit playback is a teaching clock, even when transitions are reduced.
+  late final AnimationController clock = AnimationController(
+    vsync: this,
+    animationBehavior: AnimationBehavior.preserve,
+  )..addListener(_advance);
 
   void _advance() {
     final next = (clock.value * run.steps.length).floor().clamp(
@@ -73,28 +76,6 @@ class _SmtScreenState extends State<SmtScreen>
     super.dispose();
   }
 
-  Widget _lane(bool first) {
-    final name = first ? 'A' : 'B';
-
-    return Row(
-      children: [
-        SizedBox(
-          width: 20,
-          child: Text(
-            name,
-            style: const TextStyle(color: ink, fontWeight: FontWeight.bold),
-          ),
-        ),
-        for (int i = 0; i < ThreadRun.work + pairing.second.length; i++)
-          Expanded(
-            child: i >= run.steps.length
-                ? const SizedBox.shrink()
-                : _cell(i, first ? run.steps[i].a : run.steps[i].b, name),
-          ),
-      ],
-    );
-  }
-
   Widget _cell(int i, Issue issue, String name) => Semantics(
     label: 'Thread $name, step ${i + 1}, ${issue.label}',
     button: true,
@@ -103,7 +84,7 @@ class _SmtScreenState extends State<SmtScreen>
       enableFeedback: false,
       onTap: () => _seek(i),
       child: Container(
-        height: 36,
+        height: kMinInteractiveDimension - 2,
         alignment: Alignment.center,
         margin: const EdgeInsets.all(1),
         decoration: BoxDecoration(
@@ -135,8 +116,13 @@ class _SmtScreenState extends State<SmtScreen>
         children: [
           Text(placement.detail, style: _body),
           const SizedBox(height: 10),
-          _lane(true),
-          _lane(false),
+          StepTable(
+            steps: run.steps.length,
+            lanes: const ['A', 'B'],
+            cell: (i, lane) => lane == 0
+                ? _cell(i, run.steps[i].a, 'A')
+                : _cell(i, run.steps[i].b, 'B'),
+          ),
           const SizedBox(height: 6),
           const Text(
             'I integer   M memory   V vector   W wait',

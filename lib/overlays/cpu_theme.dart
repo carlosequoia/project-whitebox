@@ -394,6 +394,64 @@ class KeyLabel extends StatelessWidget {
   );
 }
 
+/// Break long timelines into equal groups. Keep both SMT lanes together
+/// so each column still represents the same step on a narrow phone.
+class StepTable extends StatelessWidget {
+  const StepTable({
+    super.key,
+    required this.steps,
+    required this.cell,
+    this.lanes = const [],
+  }) : assert(steps > 0);
+
+  final int steps;
+  final Widget Function(int step, int lane) cell;
+  final List<String> lanes;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (_, constraints) {
+      final leading = lanes.isEmpty ? 0.0 : 20.0;
+      final capacity =
+          ((constraints.maxWidth - leading) / kMinInteractiveDimension)
+              .floor()
+              .clamp(1, steps);
+      final groups = (steps / capacity).ceil();
+      final columns = (steps / groups).ceil();
+      final rows = lanes.isEmpty ? 1 : lanes.length;
+      return Column(
+        children: [
+          for (var start = 0; start < steps; start += columns) ...[
+            if (start > 0 && rows > 1) const SizedBox(height: 6),
+            for (var lane = 0; lane < rows; lane++)
+              Row(
+                children: [
+                  if (lanes.isNotEmpty)
+                    SizedBox(
+                      width: leading,
+                      child: Text(
+                        lanes[lane],
+                        style: const TextStyle(
+                          color: ink,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  for (var i = start; i < start + columns; i++)
+                    Expanded(
+                      child: i < steps
+                          ? cell(i, lane)
+                          : const SizedBox.shrink(),
+                    ),
+                ],
+              ),
+          ],
+        ],
+      );
+    },
+  );
+}
+
 /// A flat, compact lab control. History stays neutral. The cursor is
 /// double-weight and underlined even when a hit/miss fills the cell.
 class StepCell extends StatelessWidget {

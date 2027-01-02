@@ -57,6 +57,17 @@ const sampleProgram = [
   Instruction.add,
 ];
 
+/// One sequence for an Explorer session, including nested core inspections.
+/// Runs keep their own snapshots so editing never mutates a comparison.
+class InstructionProgram {
+  List<Instruction>? _code;
+  List<Instruction>? get code => _code;
+
+  void replace(List<Instruction> next) {
+    _code = List.unmodifiable(next);
+  }
+}
+
 enum Activity { active, memory, dependency, idle }
 
 class ScheduledOp {

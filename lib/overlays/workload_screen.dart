@@ -15,12 +15,10 @@ class WorkloadScreen extends StatefulWidget {
     super.key,
     this.live = false,
     this.program,
-    this.onProgram,
     this.openSite,
   });
   final bool live;
-  final List<Instruction>? program;
-  final ValueChanged<List<Instruction>>? onProgram;
+  final InstructionProgram? program;
   final Widget Function(CoreSite)? openSite;
   @override
   State<WorkloadScreen> createState() => _WorkloadScreenState();
@@ -38,37 +36,24 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
   }
 
   late WorkloadRun baseline = WorkloadRun.preset(CpuPreset.rendering);
-  late List<Instruction>? program = widget.program;
+  late final program = widget.program ?? InstructionProgram();
 
-  void _save(List<Instruction> value) {
-    program = value;
-    widget.onProgram?.call(value);
-  }
+  Future<void> _inspect(CoreSite site) => _visit((_) => widget.openSite!(site));
 
-  Future<void> _inspect(CoreSite site) async {
+  Future<void> _lab() => _visit(
+    (_) => InstructionScreen(program: program.code, onProgram: program.replace),
+  );
+
+  Future<void> _visit(WidgetBuilder builder) async {
     game.pauseEngine();
     try {
-      await Navigator.of(
-        context,
-      ).push<void>(MaterialPageRoute(builder: (_) => widget.openSite!(site)));
-    } finally {
-      if (mounted) game.resumeEngine();
-    }
-  }
-
-  Future<void> _lab() async {
-    game.pauseEngine();
-    try {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute(
-          builder: (_) => InstructionScreen(program: program, onProgram: _save),
-        ),
-      );
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: builder));
       if (!mounted) return;
       // A loaded sandbox and the Lab share one sequence. Preserve the
       // current timeline when viewing a preset or leaving the code alone.
       final loaded = game.clock.run.code;
-      final edited = program;
+      final edited = program.code;
       if (loaded != null && edited != null && !listEquals(loaded, edited)) {
         game.setRun(WorkloadRun.sandbox(edited));
       }
@@ -100,10 +85,10 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
 
   Future<void> _sandbox() async {
     final result = await _sheet<List<Instruction>>(
-      InstructionEditor(program ?? sampleProgram),
+      InstructionEditor(program.code ?? sampleProgram),
     );
     if (result == null || !mounted) return;
-    _save(result);
+    program.replace(result);
     game.setRun(WorkloadRun.sandbox(result));
   }
 
@@ -642,7 +627,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
                                     icon: const Icon(Icons.code),
                                     label: const Text('Sandbox'),
                                   ),
-                                  if (widget.onProgram != null)
+                                  if (widget.program != null)
                                     TextButton(
                                       style: keyStyle(fill: lavender),
                                       onPressed: _lab,

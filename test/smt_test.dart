@@ -6,6 +6,27 @@ import 'package:game1_betabuild/main.dart';
 import 'package:material_ui/material_ui.dart' show SizedBox;
 
 void main() {
+  testWidgets('system reduced motion preserves the SMT lesson clock', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.pumpWidget(const MyApp());
+    await tester.tap(find.text('SMT'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Competing'));
+    await tester.pump();
+    await tester.ensureVisible(find.byTooltip('Play schedule'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Play schedule'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(find.text('Step 2/12'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test('all placements issue the same work in order with exclusive slots', () {
     for (final pairing in Pairing.values) {
       for (final mode in Placement.values) {

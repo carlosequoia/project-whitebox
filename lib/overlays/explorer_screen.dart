@@ -24,8 +24,10 @@ class ExplorerScreen extends StatefulWidget {
     this.refined = false,
     this.learning,
     this.site,
+    this.program,
   });
   final CoreSite? site;
+  final InstructionProgram? program;
   final Learning? learning;
   final bool refined;
   @override
@@ -41,8 +43,12 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     if (widget.site case final site?) scene.openSite(site.ccd, site.site);
   }
 
-  Widget _inspection(CoreSite site) =>
-      ExplorerScreen(refined: true, learning: learning, site: site);
+  Widget _inspection(CoreSite site) => ExplorerScreen(
+    refined: true,
+    learning: learning,
+    site: site,
+    program: program,
+  );
 
   bool get _inside =>
       scene.flow != null ||
@@ -70,7 +76,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
   }
 
   late final learning = widget.learning ?? Learning();
-  List<Instruction>? program;
+  late final program = widget.program ?? InstructionProgram();
   bool _lighting = false;
   bool _still = false;
 
@@ -279,8 +285,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
             () => _open(
               WorkloadScreen(
                 openSite: widget.refined ? _inspection : null,
-                program: program,
-                onProgram: widget.refined ? (value) => program = value : null,
+                program: widget.refined ? program : null,
               ),
             ),
           ),
@@ -409,16 +414,20 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                   ),
                 )
               else if (_short && !_inside && !scene.expanded)
-                const Expanded(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      processor,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: -.6,
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (_, space) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        space.maxWidth < 124 ? 'Ryzen 9\n9900X' : processor,
+                        semanticsLabel: processor,
+                        style: const TextStyle(
+                          fontSize: 17,
+                          height: 1.12,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: -.6,
+                        ),
                       ),
                     ),
                   ),
@@ -674,8 +683,8 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                 TextButton(
                   onPressed: () => _open(
                     InstructionScreen(
-                      program: program,
-                      onProgram: (value) => program = value,
+                      program: program.code,
+                      onProgram: program.replace,
                     ),
                   ),
                   child: const Text('Lab'),
@@ -777,9 +786,23 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
     );
   }
 
+  bool get _compactPackageDetails =>
+      _short &&
+      scene.level == Level.package &&
+      scene.selected != null &&
+      scene.flow == null &&
+      scene.trace == null;
+
+  double get _panelLimit {
+    final limit = MediaQuery.sizeOf(context).height * .30;
+    // Allow three description lines plus the full row of part buttons.
+    return _compactPackageDetails && limit < 160 ? 160 : limit;
+  }
+
   Widget _details() {
     if (scene.trace != null) return _tracePanel();
     final part = scene.selected;
+    final compact = _compactPackageDetails;
     final title = switch (scene.level) {
       Level.package => 'Package',
       Level.dies => 'Delidded',
@@ -839,7 +862,9 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
             ],
           );
     return Container(
-      margin: const EdgeInsets.fromLTRB(13, 6, 16, 10),
+      margin: compact
+          ? const EdgeInsets.fromLTRB(13, 3, 16, 7)
+          : const EdgeInsets.fromLTRB(13, 6, 16, 10),
       padding: _short
           ? const EdgeInsets.fromLTRB(8, 1, 8, 3)
           : const EdgeInsets.fromLTRB(12, 6, 12, 8),
@@ -883,11 +908,11 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
           ]),
           Text(
             part?.description ?? hint,
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: mono,
               color: ink,
-              fontSize: 14,
-              height: 1.4,
+              fontSize: compact ? 13 : 14,
+              height: compact ? 1.23 : 1.4,
             ),
           ),
           SizedBox(height: _short ? 2 : 6),
@@ -980,7 +1005,7 @@ class _ExplorerScreenState extends State<ExplorerScreen> {
                         minHeight: scene.trace == null
                             ? 0
                             : MediaQuery.sizeOf(context).height * .30,
-                        maxHeight: MediaQuery.sizeOf(context).height * .30,
+                        maxHeight: _panelLimit,
                       ),
                       child: scene.flow == null
                           ? SingleChildScrollView(child: _details())

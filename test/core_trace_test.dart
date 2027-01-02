@@ -55,6 +55,15 @@ void main() {
       game.orbit.project(cache.x, game.mesh.surface, cache.z, xy, 0);
       game.tap(Offset(xy[0], xy[1]));
       expect(game.trace!.current.title, 'L1 miss');
+      game.playTrace();
+      draw(.25);
+      game.tap(Offset(xy[0], xy[1]));
+      expect(game.trace!.playing, isFalse);
+      expect(
+        game.trace!.current.title,
+        'L1 miss',
+        reason: 'Pausing on the active cache must not skip the L2 hit.',
+      );
       draw(0);
       game.tap(Offset(xy[0], xy[1]));
       expect(game.trace!.current.title, 'Refill');

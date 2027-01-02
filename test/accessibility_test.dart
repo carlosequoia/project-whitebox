@@ -3,12 +3,90 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:game1_betabuild/explorer/data.dart';
 import 'package:game1_betabuild/explorer/scene.dart';
+import 'package:game1_betabuild/explorer/simulation.dart';
+import 'package:game1_betabuild/explorer/simulation_game.dart';
 import 'package:game1_betabuild/explorer/workload_game.dart';
 import 'package:game1_betabuild/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('reduced motion leaves a fresh How It Works stage still until Play', () {
+    final scene = ExplorerScene(refined: true)
+      ..onGameResize(Vector2(390, 500))
+      ..reducedMotion = true
+      ..showFlow(true);
+    addTearDown(scene.onDispose);
+    scene.update(4);
+    scene.togglePlay();
+    scene.update(3);
+    expect(scene.flow!.step, 0);
+    scene.update(3.1);
+    expect(scene.flow!.step, 1);
+  });
+
+  testWidgets('reduced motion keeps details paused on entry and stage change', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await tester.binding.setSurfaceSize(const Size(390, 820));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(const MyApp());
+    await tester.tap(find.text('How It Works'));
+    await tester.pump();
+    await tester.tap(find.text('Details'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 550));
+    expect(find.byTooltip('Play detail'), findsOneWidget);
+    await tester.tap(find.byTooltip('Play detail'));
+    await tester.pump();
+    expect(find.byTooltip('Pause detail'), findsOneWidget);
+    await tester.tap(find.text('Next stage'));
+    await tester.pump();
+    expect(find.byTooltip('Play detail'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets(
+    'simulator exposes changing cache values and instruction states',
+    (tester) async {
+      await tester.pumpWidget(const MyApp());
+      await tester.tap(find.text('Simulate'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 550));
+      final game = tester
+          .state<GameWidgetState<SimulationGame>>(
+            find.byType(GameWidget<SimulationGame>),
+          )
+          .currentGame;
+      final chart = find.bySemanticsLabel(
+        'Cache transfers and instruction states for Core A',
+      );
+      String read() => tester.getSemantics(chart).getSemanticsData().value;
+      expect(read(), contains('RAM 7'));
+      expect(read(), contains('LD fetch'));
+      expect(read(), contains('Read from Core B to L1 B'));
+      final invalidate = game.run.cycles.indexWhere(
+        (cycle) => cycle.transfers.any(
+          (transfer) => transfer.kind == Packet.invalidate,
+        ),
+      );
+      game.seek(invalidate.toDouble());
+      await tester.pump();
+      expect(read(), contains('Invalidate from Core A to fabric'));
+      expect(read(), isNot(contains('Read from Core B to L1 B')));
+      game.seek(game.run.last.toDouble());
+      await tester.pump();
+      expect(read(), contains('RAM 4'));
+      expect(read(), contains('Core B shared'));
+      expect(read(), contains('ST retired'));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    semanticsEnabled: true,
+  );
+
   test('reduced motion keeps navigation and playback clocks independent', () {
     final game = ExplorerScene(refined: true)
       ..onGameResize(Vector2(390, 640))

@@ -33,19 +33,15 @@ class _PolicyState extends State<PolicyLab> {
     int cursor,
     ValueChanged<int> tap, {
     List<bool>? hits,
-  }) => Row(
-    children: [
-      for (final (i, label) in labels.indexed)
-        Expanded(
-          child: StepCell(
-            label,
-            current: i == cursor,
-            label: 'Step ${i + 1}',
-            onTap: () => tap(i),
-            hit: hits?[i],
-          ),
-        ),
-    ],
+  }) => StepTable(
+    steps: labels.length,
+    cell: (i, _) => StepCell(
+      labels[i],
+      current: i == cursor,
+      label: 'Step ${i + 1}',
+      onTap: () => tap(i),
+      hit: hits?[i],
+    ),
   );
 
   Widget _branches() {

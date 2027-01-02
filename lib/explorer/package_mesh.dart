@@ -8,6 +8,7 @@ abstract class PackageMesh extends Mesh {
   // Computing a lift must never instantiate the 1024² Canvas routing texture.
   double get dieLift => math.max(elevation, -.21 * (1 - _spread));
   double get dieScale => 1;
+  double get contactAnchor => packageParts.last.x;
   double _spread = 0;
   @override
   set spread(double value) {

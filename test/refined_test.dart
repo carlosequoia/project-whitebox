@@ -15,6 +15,46 @@ import 'package:material_ui/material_ui.dart' show SizedBox, Slider;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'refined underside distinguishes pads, gaps, center and board edges',
+    () async {
+      final finish = await PackageFinish.load();
+      addTearDown(finish.dispose);
+      final chip = RefinedPackage(finish);
+      addTearDown(chip.dispose);
+      final camera = OrbitCamera();
+      final p = Float32List(2);
+      String? pick(double x, double z) {
+        camera.project(x, -.24 + chip.boardLift, z, p, 0);
+        return chip.pick(p[0], p[1]);
+      }
+
+      for (final (pitch, yaw, spread) in [
+        (-1.4, .7, 0.0),
+        (-.5, -.4, .58),
+        (-1.1, 1.5, 1.0),
+      ]) {
+        chip.spread = spread;
+        camera
+          ..pitch = pitch
+          ..yaw = yaw
+          ..prepare(360, 400, 0);
+        final recorder = PictureRecorder();
+        chip.draw(Canvas(recorder), camera);
+        recorder.endRecording().dispose();
+        expect(pick(0, 0), 'Substrate');
+        expect(pick(1.5, 1.5), 'AM5 contacts');
+        expect(pick(1.55, 1.5), 'Substrate');
+        expect(pick(2.2, 0), 'Substrate');
+        expect(pick(-2.1, 0), 'AM5 contacts');
+        expect(pick(-.5, .4), 'Substrate');
+        expect(pick(-.6, .4), 'AM5 contacts');
+        expect(pick(.5, -.5), 'AM5 contacts');
+        expect(pick(.53, -.53), 'Substrate');
+      }
+    },
+  );
+
   testWidgets(
     'default explorer keeps the compact toolbar and trace viewport stable',
     (tester) async {
@@ -166,7 +206,15 @@ void main() {
       game.reset();
       game.orbit.pitch = -1.45;
       draw(0);
-      expect(game.mesh.pick(195, 252), packageParts.last.name);
+      // The blank center of the refined underside is exposed substrate.
+      expect(game.mesh.pick(195, 252), packageParts[1].name);
+      game.orbit.project(1.5, -.24, 1.5, p, 0);
+      expect(game.mesh.pick(p[0], p[1]), packageParts.last.name);
+      game.tap(Offset(p[0], p[1]));
+      draw(.6);
+      expect(game.selected, packageParts.last);
+      final rails = [const Offset(195, 17), const Offset(195, 484)];
+      expect(rails.map(game.labels.pick), contains(packageParts.last));
     },
   );
 }

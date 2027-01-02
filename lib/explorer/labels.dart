@@ -126,14 +126,17 @@ class Labels {
       final scale = mesh is PackageMesh && dies.contains(p)
           ? mesh.dieScale
           : 1.0;
+      final contact = mesh is PackageMesh && p == packageParts.last
+          ? mesh.contactAnchor
+          : null;
       camera.project(
         p == packageParts.first
             ? -.95
             : p.repeat > 1
             ? SiliconMesh.unitX(p, unit ?? (p.repeat - 1) ~/ 2)
-            : p.x * scale,
+            : contact ?? p.x * scale,
         y,
-        p == packageParts.first ? -.78 : p.z * scale,
+        p == packageParts.first ? -.78 : contact ?? p.z * scale,
         _point,
         0,
       );

@@ -384,6 +384,12 @@ class ExplorerScene extends Game with GameLifecycle {
       final name =
           (tag == route.current.part ? tag?.name : null) ??
           mesh.pick(point.dx, point.dy);
+      // Pause the visit the user actually tapped. A second tap while
+      // paused can then advance to a later visit to the same block.
+      if (route.playing && name != null && route.current.part?.name == name) {
+        playTrace();
+        return;
+      }
       for (int i = 1; i <= route.steps.length; i++) {
         final step = (route.index + i) % route.steps.length;
         if (name != null && route.steps[step].part?.name == name) {
@@ -441,10 +447,14 @@ class ExplorerScene extends Game with GameLifecycle {
       ..yaw = _targetYaw
       ..zoom = _targetZoom
       ..prepare(size.x, size.y, 0);
+    final package = mesh;
+    final contact = package is PackageMesh && part == packageParts.last
+        ? package.contactAnchor
+        : null;
     target.project(
-      index == null ? part.x : SiliconMesh.unitX(part, index),
+      index == null ? contact ?? part.x : SiliconMesh.unitX(part, index),
       level == Level.package ? 0 : .194,
-      part.z,
+      contact ?? part.z,
       _projected,
       0,
     );
@@ -650,7 +660,7 @@ class ExplorerScene extends Game with GameLifecycle {
       _illuminate(mesh);
       if (_flight != null) _illuminate(_flight!.previous);
     }
-    if (flow?.tick(dt) ?? false) {
+    if (flow?.tick(dt, reducedMotion: reducedMotion) ?? false) {
       _stageCue();
       _followStep();
       changed.value++;

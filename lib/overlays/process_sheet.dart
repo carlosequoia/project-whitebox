@@ -26,6 +26,7 @@ class _ProcessSheetState extends State<ProcessSheet>
   final phase = ValueNotifier(0);
   late final AnimationController clock;
   final scroll = ScrollController();
+  bool? _reduced;
 
   @override
   void initState() {
@@ -35,7 +36,19 @@ class _ProcessSheetState extends State<ProcessSheet>
       duration: const Duration(seconds: 12),
     );
     clock.addListener(_syncPhase);
-    clock.repeat();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce == _reduced) return;
+    if (reduce) {
+      clock.stop();
+    } else if (_reduced == null) {
+      clock.repeat();
+    }
+    _reduced = reduce;
   }
 
   void _syncPhase() {
@@ -53,9 +66,8 @@ class _ProcessSheetState extends State<ProcessSheet>
     widget.onStep(next);
     setState(() => step = next);
     scroll.jumpTo(0);
-    clock
-      ..reset()
-      ..repeat();
+    clock.reset();
+    if (_reduced != true) clock.repeat();
   }
 
   @override

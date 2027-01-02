@@ -70,6 +70,7 @@ class FlowTrace {
     progress = 0;
     step = index;
     _time = 0;
+    _phase[step] = 0;
   }
 
   void toggle() {
@@ -79,7 +80,7 @@ class FlowTrace {
     _paused = !playing;
   }
 
-  bool tick(double dt) {
+  bool tick(double dt, {bool reducedMotion = false}) {
     final start = step;
     if (playing) {
       progress += dt * speed / secondsPerStep;
@@ -89,8 +90,8 @@ class FlowTrace {
       }
       if (step == stages.length - 1) seek(step);
     }
-    // A manually selected stage previews in a loop. Explicit pause freezes it.
-    if (!_paused) {
+    // Reduced motion skips previews. Play still gets the full lesson clock.
+    if (!_paused && (playing || !reducedMotion)) {
       _time = playing
           ? progress
           : step == start
@@ -98,7 +99,7 @@ class FlowTrace {
           : 0;
       _phase[step] = _time;
     }
-    final ease = 1 - exp(-dt * 9);
+    final ease = reducedMotion ? 1.0 : 1 - exp(-dt * 9);
     for (int i = 0; i < _size.length; i++) {
       final target = i == step ? 1.19 : 1.0;
       if (target == _size[i]) continue;

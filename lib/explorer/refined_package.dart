@@ -61,6 +61,8 @@ class PackageFinish {
 class RefinedPackage extends PackageMesh {
   RefinedPackage(this.finish);
   final PackageFinish finish;
+  @override
+  double get contactAnchor => PackageModel.contactAnchor;
   OrbitCamera? _camera;
   final _footprint = Path();
   final _point = Float32List(2);
@@ -130,6 +132,7 @@ class RefinedPackage extends PackageMesh {
       lidLift,
       boardLift,
       dieLift,
+      refined: true,
     );
     if (name == 'Capacitor') return packageParts[1].name;
     if (name == 'AM5 contact field') return packageParts.last.name;

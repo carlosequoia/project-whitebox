@@ -105,9 +105,19 @@ void main() {
       game.update(.75);
       expect(game.orbit.pitch, lessThan(0));
       final oldContacts = await pixels();
+      game.tap(const ui.Offset(120, 140));
+      expect(game.selection, 'AM5 contact field');
+      // Canvas prepares the same camera, including the idle vertical offset.
+      // Locate a real land before switching back to the refined shader.
+      game.compare(false);
+      await pixels();
+      final land = Float32List(2);
+      game.orbit.project(1.5, -.24, 1.5, land, 0);
       game.compare(true, refine: true);
       expect(await pixels(), isNot(orderedEquals(oldContacts)));
       game.tap(const ui.Offset(120, 140));
+      expect(game.selection, 'Substrate');
+      game.tap(ui.Offset(land[0], land[1]));
       expect(game.selection, 'AM5 contact field');
       game.reset();
       for (int i = 0; i < 60; i++) {

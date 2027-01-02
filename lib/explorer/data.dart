@@ -20,6 +20,7 @@ const specs = <String, String>{
 };
 
 const specNotes = <String, String>{
+  'Architecture': 'Zen 5 is the core architecture. Granite Ridge is AMD’s codename for this desktop processor family.',
   'Compute': 'Two compute dies (CCDs) each have six enabled cores. Each core supports two hardware threads.',
   'Boost clock': 'A single core can reach this peak in a short burst. The workload and cooling affect the clock speed.',
   'L1 cache':
@@ -47,8 +48,8 @@ const specSources = [
   ),
   (
     'AMD · Zen 5 architecture slides',
-    'Core resources and cache layout. PDF hosted by Igor’s Lab.',
-    'https://www.igorslab.de/wp-content/uploads/2024/08/Zen-5-Architecture.pdf',
+    'Core resources and cache layout. AMD presentation at Hot Chips 2024.',
+    'https://hc2024.hotchips.org/assets/program/conference/day2/24_HC2024.AMD.Cohen.Subramony.final.pdf',
   ),
   (
     'PC Gamer · Ryzen 9 9900X review',

@@ -166,7 +166,7 @@ class _Core {
       if (cursor == 0) {
         complete = true;
         state = LineState.shared;
-        return 'The load receives X = $response. The multiply can now use R1.';
+        return 'X = $response reaches the core. MUL still waits for R1.';
       }
       if (cursor <= 2) {
         cache[cursor - 1] = response;
@@ -270,14 +270,14 @@ class _Machine {
       case 0:
         send(Unit.coreA, Unit.fabric, Packet.invalidate);
         note =
-            'Core A requests exclusive ownership before publishing X = $result.';
+            'ST retires. Core A requests ownership before other cores can see X = $result.';
       case 1:
         send(Unit.fabric, Unit.coreB, Packet.invalidate);
         note = 'The fabric asks Core B to invalidate its shared copy.';
       case 2:
         second.install(null, LineState.invalid);
         send(Unit.coreB, Unit.fabric, Packet.ack);
-        note = 'Core B drops its stale copy and acknowledges the invalidation.';
+        note = 'Core B drops its copy and acknowledges the invalidation.';
       case 3:
         send(Unit.fabric, Unit.coreA, Packet.ack);
         note = 'The acknowledgement returns. Core A can now modify the line.';
@@ -309,9 +309,7 @@ class _Machine {
 
   Cycle tick() {
     wire = [];
-    note = cycle == 0
-        ? 'Core A fetches instructions while Core B reads X on the other CCD.'
-        : 'Older instructions retire in order while the surviving path decodes.';
+    note = 'Core A fetches instructions while Core B reads X on the other CCD.';
     var resolveBranch = false;
     var arithmeticFinished = false;
     _retire();
@@ -348,7 +346,8 @@ class _Machine {
                 : 'The corrected path produces R4 = ${values[op.index]}.';
           case Op.store:
             _finish(op, values[branchTaken! ? Op.taken.index : Op.fall.index]!);
-            note = 'The store queues the committed value for X. Visibility requires ownership.';
+            note =
+                'ST is ready to retire with R4 = ${values[op.index]}. Core B still has X = $memory.';
         }
       }
       // Operands gate execution independently of program order.
@@ -357,8 +356,10 @@ class _Machine {
         switch (states[i]) {
           case StateAtCycle.fetch:
             states[i] = StateAtCycle.decode;
+            if (op == Op.store) note = _storeStage('Decode');
           case StateAtCycle.decode:
             states[i] = StateAtCycle.dispatch;
+            if (op == Op.store) note = _storeStage('Dispatch');
           case StateAtCycle.dispatch:
           case StateAtCycle.wait:
             final ready = switch (op) {
@@ -407,5 +408,12 @@ class _Machine {
     }
     cycle++;
     return Cycle._(this, note, List.unmodifiable(wire));
+  }
+
+  String _storeStage(String stage) {
+    if (branchTaken == prediction) {
+      return '$stage ST. The predicted path supplied R4 = ${values[branchTaken! ? Op.taken.index : Op.fall.index]}.';
+    }
+    return '$stage the corrected ${branchTaken! ? "SUB" : "ADD"} and the following ST.';
   }
 }

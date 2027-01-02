@@ -447,7 +447,7 @@ class _Guide extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           const Text(
-            'The example uses pseudocode. LD means load, BGT means branch if greater than, and R1–R4 are example registers. Zen 5 runs x86-64 instructions.',
+            'The example uses pseudocode. LD means load, ST means store and BGT means branch if greater than. R1–R4 are example registers. Zen 5 runs x86-64 instructions.',
             style: TextStyle(fontFamily: mono, height: 1.45, color: ink),
           ),
           for (final entry in const [
@@ -461,11 +461,11 @@ class _Guide extends StatelessWidget {
             ),
             (
               '3  Check the branch',
-              'BGT asks whether R3 = X × 5 exceeds 30. Taken skips to SUB and sets R4 = 4. Otherwise ADD sets R4 = 6. Switch X or the prediction and watch the incorrect path flush.',
+              'BGT checks whether R3 = X × 5 exceeds 30. The two R4 rows are alternative paths. Taken chooses SUB for 4. Fall-through chooses ADD for 6. Only one path retires and feeds ST.',
             ),
             (
               '4  Watch the store',
-              'Core A stores R4 at X. Before writing, it invalidates the other copy and waits for acknowledgement. Core B then reads the updated value from the owner.',
+              'In this model, ST retires before Core B can see the new X. Core B invalidates its copy and acknowledges the request. Core A then updates its line and supplies the new value when B reads again.',
             ),
             (
               '5  Compare cycles',

@@ -7,6 +7,63 @@ import 'package:game1_betabuild/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  test('load narration follows the transfer, then the ready R1 value', () {
+    for (final source in Source.values) {
+      final run = CpuSimulation(source: source);
+      final arrival = run.cycles[run.loadReady - 1];
+      expect(
+        arrival.transfers,
+        contains((from: Unit.l1a, to: Unit.coreA, kind: Packet.data)),
+      );
+      expect(arrival.states[Op.mul.index], StateAtCycle.wait);
+      expect(arrival.values[Op.load.index], isNull);
+      expect(arrival.caption, contains('MUL still waits for R1'));
+      final ready = run.cycles[run.loadReady];
+      expect(ready.states[Op.mul.index], StateAtCycle.run);
+      expect(ready.caption, contains('MUL starts with R1 = ${run.input}'));
+    }
+  });
+
+  test('branch recovery and store captions follow the current cycle', () {
+    for (final source in Source.values) {
+      for (final input in [4, 7]) {
+        for (final prediction in [false, true]) {
+          final run = CpuSimulation(
+            source: source,
+            input: input,
+            predictTaken: prediction,
+          );
+          final path = input == 7 ? Op.taken : Op.fall;
+          final name = path.code.split(' ').first;
+          final decode = run.cycles[run.resolution + 1];
+          final dispatch = run.cycles[run.resolution + 2];
+          expect(decode.states[Op.store.index], StateAtCycle.decode);
+          expect(dispatch.states[Op.store.index], StateAtCycle.dispatch);
+          expect(decode.caption, contains('Decode'));
+          expect(dispatch.caption, contains('Dispatch'));
+          if (run.mispredicted) {
+            expect(decode.caption, contains(name));
+            expect(dispatch.caption, contains(name));
+          }
+          final ready = run.cycles.singleWhere(
+            (c) => c.states[Op.store.index] == StateAtCycle.ready,
+          );
+          expect(ready.retired, isNot(contains(Op.store)));
+          expect(ready.caption, contains('ready'));
+          expect(ready.caption, contains('X = $input'));
+          final retired = run.cycles.firstWhere(
+            (c) => c.retired.contains(Op.store),
+          );
+          expect(retired.caption, contains('retires'));
+          expect(retired.first, LineState.shared);
+          expect(retired.secondValue, input);
+          expect(retired.memory, input);
+          expect(run.cycles.last.memory, ready.values[Op.store.index]);
+        }
+      }
+    }
+  });
+
   test('dispatch precedes issue and recovery removes the wrong result', () {
     final run = CpuSimulation();
     final load = run.cycles.map((c) => c.states[Op.load.index]);

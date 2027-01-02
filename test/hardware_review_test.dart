@@ -6,6 +6,23 @@ import 'package:game1_betabuild/main.dart';
 import 'package:material_ui/material_ui.dart';
 
 void main() {
+  test(
+    'architecture and teaching shorthand have precise offline definitions',
+    () {
+      expect(specNotes['Architecture'], contains('Zen 5'));
+      expect(specNotes['Architecture'], contains('codename'));
+      expect(searchGlossary('Granite Ridge').first.key, 'Architecture');
+      for (final term in ['ST', 'ADD', 'Core', 'FIFO', 'Retirement']) {
+        final results = searchGlossary(' ${term.toLowerCase()} ').toList();
+        expect(results.first.key, term);
+        expect(results.map((e) => e.key).toSet(), hasLength(results.length));
+      }
+      expect(searchGlossary('ST').first.value, contains('store'));
+      expect(searchGlossary('FIFO').first.value, contains('oldest'));
+      expect(searchGlossary('Retirement').first.value, contains('visible'));
+    },
+  );
+
   test('package totals agree with the CCD, core and activity views', () {
     final ccds = dies.where((part) => part.inside == Level.ccd).length;
     final cores =

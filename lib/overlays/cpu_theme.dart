@@ -332,6 +332,44 @@ ThemeData _theme() {
   );
 }
 
+/// A fixed panel can overflow when text is enlarged. Give the panel its own
+/// scroll position so the thumb stays independent of the enclosing page.
+class ReadoutScroll extends StatefulWidget {
+  const ReadoutScroll({required this.child, super.key});
+  final Widget child;
+
+  @override
+  State<ReadoutScroll> createState() => _ReadoutScrollState();
+}
+
+class _ReadoutScrollState extends State<ReadoutScroll> {
+  final _controller = ScrollController(keepScrollOffset: false);
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ScrollConfiguration(
+    behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+    child: RawScrollbar(
+      controller: _controller,
+      thumbVisibility: true,
+      thumbColor: ink,
+      crossAxisMargin: 2,
+      mainAxisMargin: 3,
+      thickness: 3,
+      child: SingleChildScrollView(
+        controller: _controller,
+        padding: const EdgeInsets.only(right: 6),
+        child: widget.child,
+      ),
+    ),
+  );
+}
+
 /// A quantity with a known range. Cover the unused end of the full gradient
 /// so a half-filled bar ends at the midpoint of its scale.
 class MetricBar extends StatelessWidget {

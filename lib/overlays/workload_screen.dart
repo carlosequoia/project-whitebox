@@ -8,6 +8,7 @@ import 'power_sheet.dart';
 import 'instruction_screen.dart';
 import 'workload_sheets.dart';
 import 'cpu_theme.dart';
+import 'playback_controls.dart';
 import '../audio/sound.dart';
 
 class WorkloadScreen extends StatefulWidget {
@@ -358,6 +359,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
           Row(
             children: [
               Expanded(child: tick),
+              const SizedBox(width: 8),
               Expanded(flex: 2, child: fabric),
             ],
           ),
@@ -370,7 +372,7 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: SingleChildScrollView(
+                  child: ReadoutScroll(
                     key: ValueKey(game.selected),
                     child: Text(
                       _readout(clock),
@@ -416,55 +418,19 @@ class _WorkloadScreenState extends State<WorkloadScreen> {
               activeColor: ink,
             ),
           ),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: 'First tick',
-                  onPressed: () => game.seek(0),
-                  icon: const Icon(Icons.first_page),
-                ),
-                IconButton(
-                  tooltip: 'Previous tick',
-                  onPressed: clock.index == 0
-                      ? null
-                      : () => game.seek(clock.index - 1),
-                  icon: const Icon(Icons.skip_previous),
-                ),
-                FilledButton.icon(
-                  style: keyStyle(fill: clock.playing ? mint : panel),
-                  onPressed: game.toggle,
-                  icon: Icon(
-                    clock.playing
-                        ? Icons.pause
-                        : clock.ended
-                        ? Icons.replay
-                        : Icons.play_arrow,
-                  ),
-                  label: Text(
-                    clock.playing
-                        ? 'Pause'
-                        : clock.ended
-                        ? 'Replay'
-                        : 'Play',
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Next tick',
-                  onPressed: clock.index == clock.last
-                      ? null
-                      : () => game.seek(clock.index + 1),
-                  icon: const Icon(Icons.skip_next),
-                ),
-                TextButton(
-                  onPressed: game.changeSpeed,
-                  child: Text(
-                    '${clock.speed == .5 ? '0.5' : clock.speed.toInt()}×',
-                  ),
-                ),
-              ],
-            ),
+          PlaybackControls(
+            playing: clock.playing,
+            ended: clock.ended,
+            speed: clock.speed,
+            onFirst: () => game.seek(0),
+            onPrevious: clock.index == 0
+                ? null
+                : () => game.seek(clock.index - 1),
+            onPlay: game.toggle,
+            onNext: clock.index == clock.last
+                ? null
+                : () => game.seek(clock.index + 1),
+            onSpeed: game.changeSpeed,
           ),
         ],
       ),

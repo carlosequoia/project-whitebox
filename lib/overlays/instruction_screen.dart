@@ -6,6 +6,7 @@ import '../explorer/workload.dart';
 import 'orbit_viewport.dart';
 import 'workload_sheets.dart';
 import 'cpu_theme.dart';
+import 'playback_controls.dart';
 
 const _body = TextStyle(
   fontFamily: mono,
@@ -76,56 +77,21 @@ class _InstructionScreenState extends State<InstructionScreen> {
     );
   }
 
-  Widget _controls() => FittedBox(
-    fit: BoxFit.scaleDown,
-    child: Row(
-      children: [
-        IconButton(
-          tooltip: 'First tick',
-          onPressed: () => game.edit(() => lab.seek(0)),
-          icon: const Icon(Icons.first_page),
-        ),
-        IconButton(
-          tooltip: 'Previous tick',
-          onPressed: lab.tick == 0
-              ? null
-              : () => game.edit(() => lab.seek(lab.tick - 1)),
-          icon: const Icon(Icons.skip_previous),
-        ),
-        FilledButton.icon(
-          style: keyStyle(fill: lab.playing ? mint : panel),
-          onPressed: () => game.edit(lab.toggle),
-          icon: Icon(
-            lab.playing
-                ? Icons.pause
-                : lab.ended
-                ? Icons.replay
-                : Icons.play_arrow,
-          ),
-          label: Text(
-            lab.playing
-                ? 'Pause'
-                : lab.ended
-                ? 'Replay'
-                : 'Play',
-          ),
-        ),
-        IconButton(
-          tooltip: 'Next tick',
-          onPressed: lab.tick + 1 == lab.plan.ticks
-              ? null
-              : () => game.edit(() => lab.seek(lab.tick + 1)),
-          icon: const Icon(Icons.skip_next),
-        ),
-        TextButton(
-          onPressed: () =>
-              game.edit(() => lab.speed = lab.speed == 2 ? .5 : lab.speed * 2),
-          child: Text('${lab.speed == .5 ? "0.5" : lab.speed.toInt()}×'),
-        ),
-      ],
-    ),
+  Widget _controls() => PlaybackControls(
+    playing: lab.playing,
+    ended: lab.ended,
+    speed: lab.speed,
+    onFirst: () => game.edit(() => lab.seek(0)),
+    onPrevious: lab.tick == 0
+        ? null
+        : () => game.edit(() => lab.seek(lab.tick - 1)),
+    onPlay: () => game.edit(lab.toggle),
+    onNext: lab.tick + 1 == lab.plan.ticks
+        ? null
+        : () => game.edit(() => lab.seek(lab.tick + 1)),
+    onSpeed: () =>
+        game.edit(() => lab.speed = lab.speed == 2 ? .5 : lab.speed * 2),
   );
-
   Widget _detail() {
     final row = lab.row;
     final op = lab.plan.ops[row];
@@ -153,7 +119,10 @@ class _InstructionScreenState extends State<InstructionScreen> {
           ),
           SizedBox(
             height: MediaQuery.textScalerOf(context).scale(14) * 4.1,
-            child: SingleChildScrollView(child: Text(text, style: _body)),
+            child: ReadoutScroll(
+              key: ValueKey((row, lab.tick)),
+              child: Text(text, style: _body),
+            ),
           ),
         ],
       ),
@@ -193,34 +162,128 @@ class _InstructionScreenState extends State<InstructionScreen> {
     );
   }
 
-  Widget _row(int row) {
+  static const _nameWidth = 96.0, _resultWidth = 48.0;
+
+  // Keep the columns aligned across operations. Derive the visible range
+  // from the playhead so edits, playback and resizing cannot leave it behind.
+  Widget _timeline() => LayoutBuilder(
+    builder: (context, bounds) {
+      final ticks = lab.plan.ticks;
+      final space = bounds.maxWidth - _nameWidth - _resultWidth;
+      final count = (space / 48).floor().clamp(1, ticks);
+      final first = lab.tick ~/ count * count;
+      final end = (first + count).clamp(1, ticks);
+      return Column(
+        children: [
+          if (count < ticks)
+            Row(
+              children: [
+                IconButton(
+                  tooltip: 'Earlier ticks',
+                  onPressed: first == 0
+                      ? null
+                      : () => game.edit(() => lab.seek(first - count)),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      end == first + 1
+                          ? 'Tick $end of $ticks'
+                          : 'Ticks ${first + 1}–$end of $ticks',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Later ticks',
+                  onPressed: end == ticks
+                      ? null
+                      : () => game.edit(() => lab.seek(end)),
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+          Row(
+            children: [
+              const SizedBox(
+                width: _nameWidth,
+                child: FittedBox(
+                  alignment: Alignment.centerLeft,
+                  fit: BoxFit.scaleDown,
+                  child: Text('Operation'),
+                ),
+              ),
+              for (int t = first; t < first + count; t++)
+                Expanded(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      t < end ? '${t + 1}' : '',
+                      style: TextStyle(
+                        fontWeight: t == lab.tick ? FontWeight.bold : null,
+                        decoration: t == lab.tick
+                            ? TextDecoration.underline
+                            : null,
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(
+                width: _resultWidth,
+                child: FittedBox(
+                  alignment: Alignment.centerRight,
+                  fit: BoxFit.scaleDown,
+                  child: Text('Result'),
+                ),
+              ),
+            ],
+          ),
+          for (int i = 0; i < lab.code.length; i++) _row(i, first, count),
+        ],
+      );
+    },
+  );
+
+  Widget _row(int row, int first, int count) {
     final plan = lab.plan;
     final op = plan.ops[row];
+    final tick = lab.tick;
+    void inspect(int t) => game.edit(() {
+      lab.pinned = row;
+      lab.seek(t);
+    });
+    String description(int t) => 'Tick ${t + 1}. ${plan.describe(row, t)}';
     return SizedBox(
-      height: 42,
+      height: 48,
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           SizedBox(
-            width: 106,
+            width: _nameWidth,
             child: InkWell(
               enableFeedback: false,
               onTap: () =>
                   game.edit(() => lab.pinned = lab.pinned == row ? null : row),
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    '#${row + 1} ${op.op.label}',
-                    style: TextStyle(
-                      color: ink,
-                      backgroundColor: lab.row == row ? butter : null,
-                      decoration: lab.row == row
-                          ? TextDecoration.underline
-                          : null,
-                      fontWeight: lab.row == row
-                          ? FontWeight.bold
-                          : FontWeight.normal,
+                child: Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '#${row + 1} ${op.op.label}',
+                      style: TextStyle(
+                        color: ink,
+                        backgroundColor: lab.row == row ? butter : null,
+                        decoration: lab.row == row
+                            ? TextDecoration.underline
+                            : null,
+                        fontWeight: lab.row == row
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
                     ),
                   ),
                 ),
@@ -228,38 +291,46 @@ class _InstructionScreenState extends State<InstructionScreen> {
             ),
           ),
           Expanded(
-            child: LayoutBuilder(
-              builder: (context, box) => Semantics(
-                button: true,
-                label:
-                    'Operation ${row + 1}, ticks ${op.start + 1} through ${op.end}, result ${op.result}',
-                onTap: () => game.edit(() {
-                  lab.pinned = row;
-                  lab.seek(op.start);
-                }),
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTapUp: (details) => game.edit(() {
-                    lab.pinned = row;
-                    lab.seek(
-                      (details.localPosition.dx / box.maxWidth * plan.ticks)
-                          .floor(),
-                    );
-                  }),
-                  child: Row(
-                    children: [
-                      for (int t = 0; t < plan.ticks; t++)
-                        Expanded(
-                          child: _tick(plan.phase(row, t), t == lab.tick),
+            child: Semantics(
+              slider: true,
+              excludeSemantics: true,
+              label:
+                  'Operation ${row + 1}, ${op.op.label}, ticks ${op.start + 1} through ${op.end}, result ${op.result}',
+              value: description(tick),
+              onTap: () => inspect(op.start),
+              onIncrease: tick + 1 < plan.ticks
+                  ? () => inspect(tick + 1)
+                  : null,
+              increasedValue: tick + 1 < plan.ticks
+                  ? description(tick + 1)
+                  : null,
+              onDecrease: tick > 0 ? () => inspect(tick - 1) : null,
+              decreasedValue: tick > 0 ? description(tick - 1) : null,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (int t = first; t < first + count; t++)
+                    if (t >= plan.ticks)
+                      const Spacer()
+                    else
+                      Expanded(
+                        child: Tooltip(
+                          message: 'Operation ${row + 1}, tick ${t + 1}',
+                          child: InkWell(
+                            enableFeedback: false,
+                            onTap: () => inspect(t),
+                            child: Center(
+                              child: _tick(plan.phase(row, t), t == tick),
+                            ),
+                          ),
                         ),
-                    ],
-                  ),
-                ),
+                      ),
+                ],
               ),
             ),
           ),
           SizedBox(
-            width: 46,
+            width: _resultWidth,
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerRight,
@@ -334,7 +405,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
                         style: TextStyle(color: ink, fontSize: 11),
                       ),
                     ),
-                    Center(child: _controls()),
+                    _controls(),
                     _detail(),
                     Wrap(
                       alignment: WrapAlignment.spaceBetween,
@@ -361,27 +432,7 @@ class _InstructionScreenState extends State<InstructionScreen> {
                       style: TextStyle(color: ink, fontSize: 12),
                     ),
                     const SizedBox(height: 8),
-                    const Row(
-                      children: [
-                        Expanded(
-                          flex: 3,
-                          child: FittedBox(
-                            alignment: Alignment.centerLeft,
-                            fit: BoxFit.scaleDown,
-                            child: Text('Operation'),
-                          ),
-                        ),
-                        Expanded(
-                          flex: 2,
-                          child: FittedBox(
-                            alignment: Alignment.centerRight,
-                            fit: BoxFit.scaleDown,
-                            child: Text('Result'),
-                          ),
-                        ),
-                      ],
-                    ),
-                    for (int i = 0; i < lab.code.length; i++) _row(i),
+                    _timeline(),
                     const Text(
                       'Tap a name to follow it or a tile to inspect a tick. Tap a core block to find an operation. Percentages show issue slots used in this model.',
                       style: _body,

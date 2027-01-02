@@ -66,6 +66,11 @@ class Cycle {
   final LineState first, second;
   final int? firstValue, secondValue;
   final bool? branchTaken;
+
+  bool isSpeculative(Op op) =>
+      (op == Op.fall || op == Op.taken) &&
+      branchTaken == null &&
+      states[op.index] != StateAtCycle.idle;
 }
 
 class CpuSimulation {

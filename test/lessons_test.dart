@@ -141,7 +141,13 @@ void main() {
       await tap(tester, 'See results');
       expect(find.text('4 of 4 correct'), findsOneWidget);
       await tap(tester, 'Start again');
+      expect(find.text('Restart lessons?'), findsOneWidget);
+      await tap(tester, 'Keep answers');
+      expect(find.text('4 of 4 correct'), findsOneWidget);
+      await tap(tester, 'Start again');
+      await tap(tester, 'Clear answers');
       expect(find.text('YOUR PREDICTION'), findsOneWidget);
+      expect(find.textContaining('Analyst'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

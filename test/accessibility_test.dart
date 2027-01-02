@@ -68,6 +68,15 @@ void main() {
       expect(read(), contains('RAM 7'));
       expect(read(), contains('LD fetch'));
       expect(read(), contains('Read from Core B to L1 B'));
+      game.seek((game.run.resolution - 1).toDouble());
+      await tester.pump();
+      expect(read(), contains('MUL ready, value 35'));
+      expect(read(), contains('ADD R4 speculative, value 6'));
+      game.seek(game.run.resolution.toDouble());
+      await tester.pump();
+      expect(read(), contains('BGT ready, taken'));
+      expect(read(), contains('ADD R4 flushed'));
+      expect(read(), isNot(contains('value 6')));
       final invalidate = game.run.cycles.indexWhere(
         (cycle) => cycle.transfers.any(
           (transfer) => transfer.kind == Packet.invalidate,

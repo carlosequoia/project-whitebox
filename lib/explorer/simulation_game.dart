@@ -510,10 +510,7 @@ class SimulationGame extends Game with GameLifecycle {
       _line(c, 6, y - 11, 354, y - 11, ink, .65);
       final op = Op.values[i];
       final stateNow = cycle.states[i];
-      final speculative =
-          (op == Op.fall || op == Op.taken) &&
-          cycle.branchTaken == null &&
-          stateNow != StateAtCycle.idle;
+      final speculative = cycle.isSpeculative(op);
       final flushing =
           stateNow == StateAtCycle.flushed &&
           run.index > 0 &&

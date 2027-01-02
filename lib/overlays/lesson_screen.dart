@@ -223,58 +223,58 @@ class _LessonScreenState extends State<LessonScreen>
           if (revealed) ...[
             const Divider(height: 14, color: ink),
             const SizedBox(height: 6),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Row(
-                children: [
-                  IconButton(
-                    color: ink,
-                    disabledColor: ink,
+            Row(
+              children: [
+                SizedBox.square(
+                  dimension: 48,
+                  child: IconButton(
                     tooltip: 'Previous snapshot',
                     onPressed: step > 0 ? () => _seek(step - 1) : null,
                     icon: const Icon(Icons.skip_previous),
                   ),
-                  TextButton.icon(
-                    style: keyStyle(
-                      fill: replay != null ? mint : panel,
-                      inset: 7,
-                    ),
-                    onPressed: _toggleReplay,
-                    icon: Icon(
-                      replay != null
-                          ? Icons.pause
-                          : paused
-                          ? Icons.play_arrow
-                          : Icons.replay,
-                    ),
-                    label: Text(
-                      replay != null
-                          ? 'Pause'
-                          : paused
-                          ? 'Resume'
-                          : 'Replay',
+                ),
+                Expanded(
+                  child: SizedBox(
+                    height: 48,
+                    child: TextButton(
+                      style: keyStyle(
+                        fill: replay != null ? mint : panel,
+                        inset: 5,
+                      ),
+                      onPressed: _toggleReplay,
+                      child: KeyLabel(
+                        replay != null
+                            ? 'Pause'
+                            : paused
+                            ? 'Resume'
+                            : 'Replay',
+                        icon: replay != null
+                            ? Icons.pause
+                            : paused
+                            ? Icons.play_arrow
+                            : Icons.replay,
+                      ),
                     ),
                   ),
-                  IconButton(
-                    color: ink,
-                    disabledColor: ink,
+                ),
+                SizedBox.square(
+                  dimension: 48,
+                  child: IconButton(
                     tooltip: 'Next snapshot',
                     onPressed: step + 1 < lesson.frames.length
                         ? () => _seek(step + 1)
                         : null,
                     icon: const Icon(Icons.skip_next),
                   ),
-                  if (cycle != null)
-                    TextButton.icon(
-                      style: keyStyle(fill: lavender, inset: 7),
-                      onPressed: () =>
-                          _open(SimulationScreen(initialCycle: cycle)),
-                      label: const Text('Simulate'),
-                      icon: const Icon(Icons.open_in_new, size: 16),
-                    ),
-                ],
-              ),
+                ),
+              ],
             ),
+            if (cycle != null)
+              TextButton(
+                style: keyStyle(fill: lavender, minimum: const Size(48, 48)),
+                onPressed: () => _open(SimulationScreen(initialCycle: cycle)),
+                child: const KeyLabel('Simulate', icon: Icons.open_in_new),
+              ),
             const SizedBox(height: 6),
             Text(frame.note, style: _body.copyWith(color: ink, fontSize: 14)),
           ],
@@ -429,6 +429,53 @@ class _LessonScreenState extends State<LessonScreen>
     );
   }
 
+  Future<void> _restart() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: panel,
+        shape: const RoundedRectangleBorder(
+          borderRadius: corners,
+          side: outline,
+        ),
+        insetPadding: const EdgeInsets.all(18),
+        child: ReadoutScroll(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 14, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Restart lessons?', style: _title),
+                const SizedBox(height: 12),
+                Text(
+                  widget.learning == null
+                      ? 'This clears your lesson answers and returns to the first lesson.'
+                      : 'This clears your lesson answers. You keep your badges, tour progress and challenge results.',
+                  style: _body,
+                ),
+                const SizedBox(height: 16),
+                TextButton(
+                  autofocus: true,
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Keep answers'),
+                ),
+                TextButton(
+                  style: keyStyle(fill: pink),
+                  onPressed: () => Navigator.pop(context, true),
+                  child: const Text('Clear answers'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    session.answers.clear();
+    _select(0);
+  }
+
   Widget _results() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -479,13 +526,7 @@ class _LessonScreenState extends State<LessonScreen>
           ),
         ),
       const SizedBox(height: 18),
-      FilledButton(
-        onPressed: () {
-          session.answers.clear();
-          _select(0);
-        },
-        child: const Text('Start again'),
-      ),
+      FilledButton(onPressed: _restart, child: const Text('Start again')),
     ],
   );
 

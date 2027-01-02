@@ -6,6 +6,7 @@ import '../explorer/simulation_game.dart';
 import 'experiments_sheet.dart';
 import 'policy_lab.dart';
 import 'cpu_theme.dart';
+import 'playback_controls.dart';
 
 class SimulationScreen extends StatefulWidget {
   const SimulationScreen({super.key, this.initialCycle = 0});
@@ -16,7 +17,74 @@ class SimulationScreen extends StatefulWidget {
 
 class _SimulationScreenState extends State<SimulationScreen> {
   late final game = SimulationGame()..seek(widget.initialCycle.toDouble());
+  final _diagramScroll = ScrollController();
+  bool _canJump = false;
 
+  bool _measureDiagram(ScrollMetricsNotification event) {
+    if (event.depth != 0) return false;
+    final overflow = event.metrics.maxScrollExtent > .5;
+    if (mounted && overflow != _canJump) setState(() => _canJump = overflow);
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _diagramScroll.dispose();
+    super.dispose();
+  }
+
+  void _jump(bool toRows) {
+    if (!_diagramScroll.hasClients) return;
+    final position = _diagramScroll.position;
+    final target = toRows ? position.maxScrollExtent : position.minScrollExtent;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _diagramScroll.jumpTo(target);
+    } else {
+      _diagramScroll.animateTo(
+        target,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  // Share the caption row so the cache legend stays in view on short phones.
+  Widget _jumpButton() => SizedBox(
+    width: 60,
+    height: 48,
+    child: ListenableBuilder(
+      listenable: _diagramScroll,
+      builder: (context, _) {
+        final position = _diagramScroll.hasClients
+            ? _diagramScroll.position
+            : null;
+        final atRows =
+            position != null &&
+            position.hasContentDimensions &&
+            position.pixels > position.maxScrollExtent / 2;
+        return Tooltip(
+          message: atRows ? 'Show cache and settings' : 'Show instruction rows',
+          child: TextButton(
+            style: keyStyle(raised: false, inset: 4, fontSize: 12),
+            onPressed: () => _jump(!atRows),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    atRows ? Icons.arrow_upward : Icons.arrow_downward,
+                    size: 14,
+                  ),
+                  Text(atRows ? 'Setup' : 'Rows'),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
   String _unit(Unit unit) => switch (unit) {
     Unit.coreA => 'Core A',
     Unit.coreB => 'Core B',
@@ -60,7 +128,18 @@ class _SimulationScreenState extends State<SimulationScreen> {
         Op.fall => 'ADD R4',
         _ => op.code.split(' ').first,
       };
-      summary.write(' $label ${state.name}.');
+      final stage = frame.isSpeculative(op) && state == StateAtCycle.ready
+          ? 'speculative'
+          : state.name;
+      summary.write(' $label $stage');
+      if (frame.values[op.index] case final value?) {
+        if (op == Op.branch) {
+          summary.write(frame.branchTaken! ? ', taken' : ', not taken');
+        } else {
+          summary.write(', value $value');
+        }
+      }
+      summary.write('.');
     }
     return summary.toString();
   }
@@ -111,12 +190,14 @@ class _SimulationScreenState extends State<SimulationScreen> {
 
   Widget _setup(CpuSimulation run) {
     final separate = MediaQuery.textScalerOf(context).scale(14) > 18;
-    const label = FittedBox(
+    final narrow = !separate && MediaQuery.sizeOf(context).width < 380;
+    final label = FittedBox(
       fit: BoxFit.scaleDown,
       alignment: Alignment.centerLeft,
       child: Text(
-        'Core A finds X in',
-        style: TextStyle(fontWeight: FontWeight.w600, color: ink),
+        narrow ? 'X source' : 'Core A finds X in',
+        semanticsLabel: 'Core A finds X in',
+        style: const TextStyle(fontWeight: FontWeight.w600, color: ink),
       ),
     );
     return Column(
@@ -125,7 +206,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
         if (separate) label,
         Row(
           children: [
-            if (!separate) const Expanded(flex: 3, child: label),
+            if (!separate) Expanded(flex: narrow ? 2 : 3, child: label),
             for (final s in Source.values)
               Expanded(
                 child: Semantics(
@@ -135,7 +216,7 @@ class _SimulationScreenState extends State<SimulationScreen> {
                       raised: false,
                       selected: s == run.source,
                       inset: 4,
-                      minimum: const Size(35, 39),
+                      minimum: const Size.square(48),
                     ),
                     onPressed: () => game.configure(source: s),
                     child: FittedBox(
@@ -177,6 +258,10 @@ class _SimulationScreenState extends State<SimulationScreen> {
   );
 
   Widget _transport(CpuSimulation run, bool compact) {
+    final fontSize = compact ? 13.0 : 14.0;
+    final lineHeight = (MediaQuery.textScalerOf(context).scale(fontSize) * 1.3)
+        .ceilToDouble();
+    final lines = ((compact ? 52 : 60) / lineHeight).round().clamp(2, 3);
     final resolved = run.frame.branchTaken;
     final correct = resolved == run.predictTaken;
     final result = correct ? 'Correct' : 'Mispredicted';
@@ -248,70 +333,45 @@ class _SimulationScreenState extends State<SimulationScreen> {
           ),
           if (!compact) const SizedBox(height: 5),
           SizedBox(
-            height: compact ? 52 : 60,
-            child: SingleChildScrollView(
-              key: ValueKey(run.frame),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  run.frame.caption,
-                  style: TextStyle(
-                    fontFamily: mono,
-                    color: ink,
-                    height: 1.3,
-                    fontSize: compact ? 13 : 14,
+            height: (lines * lineHeight + 1).clamp(48.0, 96.0),
+            child: Row(
+              children: [
+                Expanded(
+                  child: ReadoutScroll(
+                    key: ValueKey(run.frame),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        run.frame.caption,
+                        style: TextStyle(
+                          fontFamily: mono,
+                          color: ink,
+                          height: 1.3,
+                          fontSize: fontSize,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
+                if (_canJump) _jumpButton(),
+              ],
             ),
           ),
           if (!compact) slider,
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: 'Rewind to start',
-                  onPressed: () => game.seek(0),
-                  icon: const Icon(Icons.first_page),
-                ),
-                IconButton(
-                  tooltip: 'Previous cycle',
-                  onPressed: run.position > 0
-                      ? () => game.seek(run.position.ceil() - 1.0)
-                      : null,
-                  icon: const Icon(Icons.skip_previous),
-                ),
-                FilledButton.icon(
-                  style: keyStyle(
-                    minimum: const Size(100, 44),
-                    fill: run.playing ? mint : panel,
-                  ),
-                  onPressed: game.toggle,
-                  icon: Icon(run.playing ? Icons.pause : Icons.play_arrow),
-                  label: Text(
-                    run.playing
-                        ? 'Pause'
-                        : run.index == run.last
-                        ? 'Replay'
-                        : 'Play',
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'Next cycle',
-                  onPressed: run.index == run.last
-                      ? null
-                      : () => game.seek(run.index + 1.0),
-                  icon: const Icon(Icons.skip_next),
-                ),
-                TextButton(
-                  onPressed: game.changeSpeed,
-                  child: Text(
-                    '${run.speed == .5 ? '0.5' : run.speed.toInt()}×',
-                  ),
-                ),
-              ],
-            ),
+          PlaybackControls(
+            cycles: true,
+            playing: run.playing,
+            ended: run.index == run.last,
+            speed: run.speed,
+            onFirst: () => game.seek(0),
+            onPrevious: run.position > 0
+                ? () => game.seek(run.position.ceil() - 1.0)
+                : null,
+            onPlay: game.toggle,
+            onNext: run.index == run.last
+                ? null
+                : () => game.seek(run.index + 1.0),
+            onSpeed: game.changeSpeed,
           ),
         ],
       ),
@@ -320,10 +380,10 @@ class _SimulationScreenState extends State<SimulationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final compact =
+    final height =
         MediaQuery.sizeOf(context).height -
-            MediaQuery.paddingOf(context).vertical <
-        700;
+        MediaQuery.paddingOf(context).vertical;
+    final compact = height < 700;
     return Scaffold(
       backgroundColor: panel,
       appBar: AppBar(
@@ -375,46 +435,56 @@ class _SimulationScreenState extends State<SimulationScreen> {
                 builder: (_, _, diagram) => Column(
                   children: [
                     Expanded(
-                      child: CustomScrollView(
-                        slivers: [
-                          SliverToBoxAdapter(child: _setup(game.run)),
-                          // Let settings scroll out of the way on short phones
-                          // while keeping cycle navigation within reach.
-                          SliverLayoutBuilder(
-                            builder: (_, constraints) {
-                              final minimum = compact ? 308.0 : 360.0;
-                              final gap = compact ? 2.0 : 5.0;
-                              final available =
-                                  constraints.viewportMainAxisExtent -
-                                  constraints.precedingScrollExtent -
-                                  gap;
-                              return SliverToBoxAdapter(
-                                child: Padding(
-                                  padding: EdgeInsets.only(top: gap),
-                                  child: SizedBox(
-                                    height: available < minimum
-                                        ? minimum
-                                        : available,
-                                    child: Center(
-                                      child: Semantics(
-                                        label: 'Cache transfers and instruction states for Core A',
-                                        value: _describe(game.run),
-                                        image: true,
-                                        child: diagram,
+                      child: NotificationListener<ScrollMetricsNotification>(
+                        onNotification: _measureDiagram,
+                        child: CustomScrollView(
+                          controller: _diagramScroll,
+                          slivers: [
+                            SliverToBoxAdapter(child: _setup(game.run)),
+                            // Let settings scroll out of the way on short phones
+                            // while keeping cycle navigation within reach.
+                            SliverLayoutBuilder(
+                              builder: (_, constraints) {
+                                // On a 320 × 480 phone the fold falls between
+                                // the transfer legend and the row headings.
+                                final minimum = compact ? 320.0 : 360.0;
+                                final gap = compact ? 2.0 : 5.0;
+                                final available =
+                                    constraints.viewportMainAxisExtent -
+                                    constraints.precedingScrollExtent -
+                                    gap;
+                                return SliverToBoxAdapter(
+                                  child: Padding(
+                                    padding: EdgeInsets.only(top: gap),
+                                    child: SizedBox(
+                                      height: available < minimum
+                                          ? minimum
+                                          : available,
+                                      child: Center(
+                                        child: Semantics(
+                                          label: 'Cache transfers and instruction states for Core A',
+                                          value: _describe(game.run),
+                                          image: true,
+                                          child: diagram,
+                                        ),
                                       ),
                                     ),
                                   ),
-                                ),
-                              );
-                            },
-                          ),
-                        ],
+                                );
+                              },
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                    const FittedBox(
-                      child: Text(
-                        'Illustrative cycles • two cores • one cache line',
-                        style: TextStyle(fontSize: 11, color: ink),
+                    const SizedBox(
+                      height: 18,
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Illustrative cycles • two cores • one cache line',
+                          style: TextStyle(fontSize: 11, color: ink),
+                        ),
                       ),
                     ),
                     SizedBox(height: compact ? 2 : 5),
